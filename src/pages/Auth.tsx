@@ -10,6 +10,7 @@ import { Mail, Lock, User, Phone, ArrowLeft, Loader2 } from "lucide-react";
 import logo from "@/assets/mypaklabs-logo.jpeg";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
+import { lovable } from "@/integrations/lovable/index";
 import { z } from "zod";
 
 const emailSchema = z.string().email("Please enter a valid email address");
@@ -23,6 +24,35 @@ const passwordSchema = z
   .regex(/[^a-zA-Z0-9]/, "Password must contain at least one special character");
 const nameSchema = z.string().min(2, "Name must be at least 2 characters");
 const phoneSchema = z.string().regex(/^\+?[0-9]{10,14}$/, "Please enter a valid phone number");
+
+const GoogleAuthAction = ({ onClick, isLoading }: { onClick: () => void; isLoading: boolean }) => (
+  <div className="space-y-4">
+    <Button
+      type="button"
+      variant="outline"
+      className="w-full border-[#747775] bg-white font-medium text-[#1f1f1f] hover:bg-[#f8f9fa] hover:text-[#1f1f1f]"
+      onClick={onClick}
+      disabled={isLoading}
+    >
+      {isLoading ? (
+        <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+      ) : (
+        <svg aria-hidden="true" className="mr-2 h-[18px] w-[18px]" viewBox="0 0 24 24">
+          <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z" />
+          <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" />
+          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
+        </svg>
+      )}
+      {isLoading ? "Connecting..." : "Continue with Google"}
+    </Button>
+    <div className="relative flex items-center">
+      <div className="flex-grow border-t border-border" />
+      <span className="mx-3 shrink-0 text-xs text-muted-foreground">or continue with email</span>
+      <div className="flex-grow border-t border-border" />
+    </div>
+  </div>
+);
 
 const Auth = () => {
   const [searchParams] = useSearchParams();
@@ -256,6 +286,30 @@ const Auth = () => {
     }
     
     setIsLoading(false);
+  };
+
+  const handleGoogleSignIn = async () => {
+    setIsLoading(true);
+
+    try {
+      const { error, redirected } = await lovable.auth.signInWithOAuth("google", {
+        redirect_uri: window.location.origin,
+      });
+
+      if (error) {
+        toast.error("Google sign-in couldn't be started. Please try again.");
+        setIsLoading(false);
+        return;
+      }
+
+      if (redirected) return;
+
+      toast.success("Signed in with Google!");
+      navigate(redirectPath, { replace: true });
+    } catch {
+      toast.error("Google sign-in couldn't be started. Please try again.");
+      setIsLoading(false);
+    }
   };
 
   // Reset Password Screen (after clicking email link)
@@ -502,6 +556,7 @@ const Auth = () => {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
+                  <GoogleAuthAction onClick={handleGoogleSignIn} isLoading={isLoading} />
                   <form onSubmit={handleLogin} className="space-y-4">
                     <div className="space-y-2">
                       <Label htmlFor="login-email">Email</Label>
@@ -573,6 +628,7 @@ const Auth = () => {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
+                  <GoogleAuthAction onClick={handleGoogleSignIn} isLoading={isLoading} />
                   <form onSubmit={handleSignup} className="space-y-4">
                     <div className="space-y-2">
                       <Label htmlFor="signup-name">Full Name</Label>

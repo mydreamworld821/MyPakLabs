@@ -2438,6 +2438,7 @@ export type Database = {
           terms_accepted: boolean | null
           updated_at: string
           user_id: string | null
+          weekly_availability: NonNullable<Json>
           whatsapp_number: string | null
           year_of_completion: number | null
         }
@@ -2489,6 +2490,7 @@ export type Database = {
           terms_accepted?: boolean | null
           updated_at?: string
           user_id?: string | null
+          weekly_availability?: NonNullable<Json>
           whatsapp_number?: string | null
           year_of_completion?: number | null
         }
@@ -2539,6 +2541,7 @@ export type Database = {
           terms_accepted?: boolean | null
           updated_at?: string
           user_id?: string | null
+          weekly_availability?: NonNullable<Json>
           whatsapp_number?: string | null
           year_of_completion?: number | null
         }
@@ -3477,6 +3480,7 @@ export type Database = {
           services_offered: string[] | null
           status: string | null
           user_id: string | null
+          weekly_availability: Json | null
         }
         ComputedFields: never
         Insert: {
@@ -3506,6 +3510,7 @@ export type Database = {
           services_offered?: string[] | null
           status?: string | null
           user_id?: string | null
+          weekly_availability?: Json | null
         }
         Update: {
           available_days?: string[] | null
@@ -3534,6 +3539,7 @@ export type Database = {
           services_offered?: string[] | null
           status?: string | null
           user_id?: string | null
+          weekly_availability?: Json | null
         }
         Relationships: []
       }
@@ -3596,6 +3602,12 @@ export type Database = {
         Returns: string
       }
       get_next_order_sequence: { Args: { prefix: string }; Returns: number }
+      get_nurse_booked_times: {
+        Args: { p_date: string; p_nurse_id: string }
+        Returns: {
+          preferred_time: string
+        }[]
+      }
       get_user_role: {
         Args: { _user_id: string }
         Returns: Database["public"]["Enums"]["app_role"]

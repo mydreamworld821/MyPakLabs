@@ -5,12 +5,14 @@ importScripts('https://www.gstatic.com/firebasejs/10.7.1/firebase-messaging-comp
 
 // Initialize Firebase in service worker
 firebase.initializeApp({
-  apiKey: "AIzaSyAefCf0dqcnepcPqGFbbUTOQzhbYm7GhcA",
-  authDomain: "mypaklabs-de6b5.firebaseapp.com",
-  projectId: "mypaklabs-de6b5",
-  storageBucket: "mypaklabs-de6b5.firebasestorage.app",
-  messagingSenderId: "225226866980",
-  appId: "1:225226866980:web:fb126fdd3ced8a6ae3b3b1"
+  apiKey: "AIzaSyBzbEiCWMb9HEwr384CssUNH86LLacEQF4",
+  authDomain: "mypaklabs-4e035.firebaseapp.com",
+  databaseURL: "https://mypaklabs-4e035-default-rtdb.firebaseio.com",
+  projectId: "mypaklabs-4e035",
+  storageBucket: "mypaklabs-4e035.firebasestorage.app",
+  messagingSenderId: "998248899215",
+  appId: "1:998248899215:web:3692baf8727d6eefa406fa",
+  measurementId: "G-TTZ1LV03N6"
 });
 
 const messaging = firebase.messaging();

@@ -1,17 +1,49 @@
 import { initializeApp } from "firebase/app";
+import { getAnalytics, isSupported as isAnalyticsSupported, type Analytics } from "firebase/analytics";
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged,
+  type User as FirebaseUser,
+} from "firebase/auth";
+import { getFirestore } from "firebase/firestore";
 import { getMessaging, getToken, onMessage, Messaging } from "firebase/messaging";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyAefCf0dqcnepcPqGFbbUTOQzhbYm7GhcA",
-  authDomain: "mypaklabs-de6b5.firebaseapp.com",
-  projectId: "mypaklabs-de6b5",
-  storageBucket: "mypaklabs-de6b5.firebasestorage.app",
-  messagingSenderId: "225226866980",
-  appId: "1:225226866980:web:fb126fdd3ced8a6ae3b3b1"
+  apiKey: "AIzaSyBzbEiCWMb9HEwr384CssUNH86LLacEQF4",
+  authDomain: "mypaklabs-4e035.firebaseapp.com",
+  databaseURL: "https://mypaklabs-4e035-default-rtdb.firebaseio.com",
+  projectId: "mypaklabs-4e035",
+  storageBucket: "mypaklabs-4e035.firebasestorage.app",
+  messagingSenderId: "998248899215",
+  appId: "1:998248899215:web:3692baf8727d6eefa406fa",
+  measurementId: "G-TTZ1LV03N6",
 };
 
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: "select_account" });
+
+let analytics: Analytics | null = null;
+if (typeof window !== "undefined") {
+  isAnalyticsSupported()
+    .then((supported) => {
+      if (supported) analytics = getAnalytics(app);
+    })
+    .catch(() => {
+      analytics = null;
+    });
+}
+
+export const signInWithFirebaseGoogle = () => signInWithPopup(auth, googleProvider);
+export const signOutFirebase = () => signOut(auth);
+export const onFirebaseAuthStateChanged = (cb: (user: FirebaseUser | null) => void) =>
+  onAuthStateChanged(auth, cb);
 
 // Initialize Firebase Cloud Messaging
 let messaging: Messaging | null = null;
@@ -50,10 +82,15 @@ export const getFCMToken = async (): Promise<string | null> => {
 
     // Get registration for the service worker
     const registration = await navigator.serviceWorker.ready;
+    const vapidKey = import.meta.env["VITE_FIREBASE_VAPID_KEY"];
+    if (!vapidKey) {
+      console.warn("Firebase Web Push VAPID key is not configured for mypaklabs-4e035");
+      return null;
+    }
     
     // Get FCM token
     const token = await getToken(fcmMessaging, {
-      vapidKey: "BAiC08fMqTlGnZ2az6xz8byEmZvfOJOswmiCrS-8m01NC2Ve3N9huYjcmabyv8QGXWChgPncaEB7LgTf0FyJPBU",
+      vapidKey,
       serviceWorkerRegistration: registration,
     });
 
@@ -76,4 +113,4 @@ export const onForegroundMessage = (callback: (payload: any) => void) => {
   });
 };
 
-export { app };
+export { app, analytics, auth, db, googleProvider };

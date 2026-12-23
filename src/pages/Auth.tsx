@@ -6,7 +6,7 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import logo from "@/assets/mypaklabs-logo.jpeg";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
-import { lovable } from "@/integrations/lovable/index";
+import { signInWithFirebaseGoogle } from "@/lib/firebase";
 
 const REDIRECT_KEY = "mypaklabs:post-auth-redirect";
 
@@ -20,7 +20,7 @@ const Auth = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { user } = useAuth();
+  const { user, authError } = useAuth();
   const isSignup = searchParams.get("mode") === "signup";
   const [isLoading, setIsLoading] = useState(false);
 
@@ -49,21 +49,17 @@ const Auth = () => {
     sessionStorage.setItem(REDIRECT_KEY, redirectPath);
 
     try {
-      const { error, redirected } = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: `${window.location.origin}/auth`,
-      });
-
-      if (error) {
-        toast.error("Google sign-in couldn't be started. Please try again.");
-        setIsLoading(false);
-        return;
+      await signInWithFirebaseGoogle();
+    } catch (error) {
+      const code = (error as { code?: string })?.code;
+      if (code === "auth/popup-blocked") {
+        toast.error("Allow pop-ups for this site, then try Google sign-in again.");
+      } else if (code === "auth/unauthorized-domain") {
+        toast.error("Google sign-in is not enabled for this website address yet.");
+      } else if (code !== "auth/popup-closed-by-user" && code !== "auth/cancelled-popup-request") {
+        toast.error("Google sign-in couldn't be completed. Please try again.");
       }
-
-      if (redirected) return;
-
-      toast.success("Signed in with Google!");
-    } catch {
-      toast.error("Google sign-in couldn't be started. Please try again.");
+    } finally {
       setIsLoading(false);
     }
   };
@@ -94,12 +90,12 @@ const Auth = () => {
             <CardHeader>
               <CardTitle>{isSignup ? "Create your account" : "Welcome to MyPakLabs"}</CardTitle>
               <CardDescription>
-                Use your Google account to sign in or create a new account. Already registered
-                with an email and password? Continue with the same Gmail address to open your
-                existing account and bookings.
+                Sign in securely with Google. New and existing users use the same button.
+                If you already have an account, choose the same Google email address.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4 px-5 pb-5">
+              {authError && <p role="alert" className="text-sm text-destructive">{authError}</p>}
               <Button
                 type="button"
                 variant="outline"

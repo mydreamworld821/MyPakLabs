@@ -6,3 +6,10 @@
 - [x] Phase 3: Join-As-Nurse frontend PRD — delivered
 - [ ] Phase 4: Bottom navigation shell (6 tabs: Home / Labs / Doctors / Pharmacy / Nurse / Me) + Supabase realtime connection — prompt delivered this turn, app build pending on user's side
 - [ ] Later: full working pathways per tab (booking flows, carts, auth screens)
+
+## Firebase-only Google Sign-In
+- [x] Replace login and account state with Firebase Google only; remove email/password helpers.
+- [x] Seven focused tests pass; preview button opens Firebase Google handler and recovers after cancellation.
+- [ ] Complete a real Google login (requires the owner to choose their Google account).
+- [ ] Service data migration: bookings, wallets, profiles, and admin still use Lovable Cloud; depends on Firebase access rules and service-by-service migration (outside this login-only change).
+- [ ] Transfer medical files to Firebase Storage (outside this login-only change).

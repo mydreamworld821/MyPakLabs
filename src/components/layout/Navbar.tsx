@@ -32,6 +32,7 @@ import {
 import NotificationPanel from "@/components/NotificationPanel";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useApprovedNurse } from "@/hooks/useApprovedNurse";
 import { supabase } from "@/integrations/supabase/client";
 import {
   DropdownMenu,
@@ -67,7 +68,7 @@ interface Specialization {
 const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [isApprovedDoctor, setIsApprovedDoctor] = useState(false);
-  const [isApprovedNurse, setIsApprovedNurse] = useState(false);
+  const isApprovedNurse = useApprovedNurse();
   const [isApprovedPharmacy, setIsApprovedPharmacy] = useState(false);
   const [labs, setLabs] = useState<Lab[]>([]);
   const [specializations, setSpecializations] = useState<Specialization[]>([]);
@@ -106,7 +107,6 @@ const Navbar = () => {
     const checkProviderStatus = async () => {
       if (!user) {
         setIsApprovedDoctor(false);
-        setIsApprovedNurse(false);
         setIsApprovedPharmacy(false);
         return;
       }
@@ -120,16 +120,6 @@ const Navbar = () => {
         .maybeSingle();
       
       setIsApprovedDoctor(!!doctorData);
-
-      // Check nurse status
-      const { data: nurseData } = await supabase
-        .from("nurses")
-        .select("status")
-        .eq("user_id", user.id)
-        .eq("status", "approved")
-        .maybeSingle();
-      
-      setIsApprovedNurse(!!nurseData);
 
       // Check pharmacy status
       const { data: pharmacyData } = await supabase

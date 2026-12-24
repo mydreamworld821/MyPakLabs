@@ -8,6 +8,10 @@ import { firebaseRecord, offeredPrice } from "../_shared/firebase.ts";
 
 const fee = z.number().int().min(0).max(1_000_000).nullable();
 const list = z.array(z.string().max(80)).max(40);
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const leave = z.array(
+  z.object({ from: day, to: day, reason: z.string().trim().max(80) }).strict().refine((item) => item.from <= item.to),
+).max(60);
 const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("get") }),
   z.object({
@@ -18,7 +22,9 @@ const Body = z.discriminatedUnion("action", [
       home_visit_radius: z.number().int().min(0).max(500).nullable(),
       services_offered: list,
       available_days: list,
-      available_shifts: list,
+      available_shifts: z.array(z.string().max(80)).max(60),
+      slot_minutes: z.union([z.literal(30), z.literal(45), z.literal(60)]),
+      leave_days: leave,
       emergency_available: z.boolean(),
       per_visit_fee: fee,
       per_hour_fee: fee,

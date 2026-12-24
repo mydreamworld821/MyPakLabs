@@ -2192,6 +2192,7 @@ const MyBookings = () => {
                         title: `Nurse home visit: ${selectedNurseBooking.nurses?.full_name || "Nurse"}`,
                         date: selectedNurseBooking.preferred_date,
                         time: selectedNurseBooking.preferred_time,
+                        minutes: (selectedNurseBooking as any).duration_minutes,
                         details: `${selectedNurseBooking.service_needed}${selectedNurseBooking.unique_id ? ` — booking ${selectedNurseBooking.unique_id}` : ""}`,
                         location: selectedNurseBooking.patient_address || undefined,
                       })!}

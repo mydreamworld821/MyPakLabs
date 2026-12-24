@@ -36,6 +36,13 @@
       "when": 1798075701754,
       "tag": "0004_lock_nurse_earnings_and_offer_price",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798076508907,
+      "tag": "0005_nurse_slot_length_and_leave",
+      "breakpoints": true
     }
   ]
 }

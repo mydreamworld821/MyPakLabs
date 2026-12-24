@@ -1,11 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { availableVisitTimes, pakistanToday, dueReminders, googleCalendarUrl, offerTotal, VISIT_TIMES, visitStart, visitsProblem } from "@/lib/visits";
+import { availableVisitTimes, pakistanToday, dueReminders, googleCalendarUrl, offerTotal, slotTimes, overlapsBooked, leaveOn, upcomingLeave, visitStart, visitsProblem } from "@/lib/visits";
 
 describe("nurse visits", () => {
-  it("offers hourly times from 8 AM to 10 PM", () => {
-    expect(VISIT_TIMES[0]).toBe("08:00 AM");
-    expect(VISIT_TIMES[4]).toBe("12:00 PM");
-    expect(VISIT_TIMES.at(-1)).toBe("10:00 PM");
+  it("covers 24 hours: 48 slots of 30 minutes, 32 of 45 and 24 of 60", () => {
+    expect(slotTimes(30)).toHaveLength(48);
+    expect(slotTimes(45)).toHaveLength(32);
+    expect(slotTimes(60)).toHaveLength(24);
+    expect(slotTimes(30).slice(0, 3)).toEqual(["12:00 AM", "12:30 AM", "01:00 AM"]);
+    expect(slotTimes(45).slice(0, 3)).toEqual(["12:00 AM", "12:45 AM", "01:30 AM"]);
+    expect(slotTimes(45).at(-1)).toBe("11:15 PM");
+    expect(slotTimes(60).at(-1)).toBe("11:00 PM");
+  });
+  it("makes the calendar event as long as the visit", () => {
+    const url = new URL(googleCalendarUrl({ title: "Home visit", date: "2031-02-03", time: "10:00 AM", minutes: 45 })!);
+    expect(url.searchParams.get("dates")).toBe("20310203T050000Z/20310203T054500Z");
+  });
+  it("blocks a time that runs into a booked visit", () => {
+    const booked = [{ time: "10:00 AM", minutes: 60 }];
+    expect(overlapsBooked("10:30 AM", 30, booked)).toBe(true);
+    expect(overlapsBooked("09:30 AM", 45, booked)).toBe(true);
+    expect(overlapsBooked("11:00 AM", 30, booked)).toBe(false);
+    expect(overlapsBooked("09:30 AM", 30, booked)).toBe(false);
+    expect(overlapsBooked("10:30 AM", 30, [{ time: "10:00 AM", minutes: 30 }])).toBe(false);
   });
   it("reads visit times as Pakistan time", () => {
     expect(visitStart("2031-02-03", "10:00 AM")?.toISOString()).toBe("2031-02-03T05:00:00.000Z");
@@ -51,8 +67,22 @@ describe("nurse availability", () => {
     expect(availableVisitTimes({ available_shifts: [] }, "2031-02-03")).toEqual([]);
   });
   it("preserves older morning, evening and night schedules", () => {
-    expect(availableVisitTimes({ available_shifts: ["Morning"] }, "2031-02-03")).toEqual(VISIT_TIMES.slice(0, 4));
+    expect(availableVisitTimes({ available_shifts: ["Morning"] }, "2031-02-03")).toEqual(["08:00 AM", "09:00 AM", "10:00 AM", "11:00 AM"]);
     expect(availableVisitTimes({ available_shifts: ["Night"] }, "2031-02-03")).toEqual(["08:00 PM", "09:00 PM", "10:00 PM"]);
+  });
+  it("offers half-hour times to a nurse who chose 30-minute visits", () => {
+    const nurse = { slot_minutes: 30, available_shifts: ["10:00 AM", "10:30 AM", "11:45 PM"] };
+    expect(availableVisitTimes(nurse, "2031-02-03")).toEqual(["10:00 AM", "10:30 AM"]);
+  });
+  it("offers no times on leave dates and reports the reason", () => {
+    const leave = [{ from: "2031-02-03", to: "2031-02-05", reason: "Eid" }];
+    const nurse = { available_shifts: ["10:00 AM"], leave_days: leave };
+    expect(availableVisitTimes(nurse, "2031-02-04")).toEqual([]);
+    expect(availableVisitTimes(nurse, "2031-02-06")).toEqual(["10:00 AM"]);
+    expect(leaveOn(leave, "2031-02-05")?.reason).toBe("Eid");
+    expect(leaveOn(leave, "2031-02-06")).toBeNull();
+    expect(upcomingLeave(leave, "2031-02-05")).toHaveLength(1);
+    expect(upcomingLeave(leave, "2031-02-06")).toEqual([]);
   });
   it("uses the Pakistan date rather than UTC at midnight", () => {
     expect(pakistanToday(new Date("2031-02-03T20:00:00Z"))).toBe("2031-02-04");

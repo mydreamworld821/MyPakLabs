@@ -49,7 +49,9 @@ import {
   Bell,
   BellOff,
   Wallet,
-  CalendarPlus
+  CalendarPlus,
+  CalendarOff,
+  Trash2
 } from "lucide-react";
 import { useNurseWallet } from "@/hooks/useNurseWallet";
 import { NurseWalletCard } from "@/components/nurse/NurseWalletCard";
@@ -59,7 +61,7 @@ import { format } from "date-fns";
 import { useQueryClient } from "@tanstack/react-query";
 import { fdb, watchRows } from "@/lib/firestoreDb";
 import { nurseSelf } from "@/lib/nurseSelf";
-import { dueReminders, googleCalendarUrl, visitDay, visitStart, VISIT_TIMES, pakistanToday, availableVisitTimes } from "@/lib/visits";
+import { dueReminders, googleCalendarUrl, visitDay, visitStart, pakistanToday, availableVisitTimes, SLOT_LENGTHS, slotLength, slotTimes, overlapsBooked, leaveList, leaveOn, leaveLabel, type Leave } from "@/lib/visits";
 import { playNotificationSound } from "@/utils/notificationSound";
 
 interface Nurse {
@@ -224,6 +226,7 @@ const calendarLink = (booking: any) =>
     title: `Home visit: ${booking.patient_name} (${booking.service_needed})`,
     date: booking.preferred_date,
     time: booking.preferred_time,
+    minutes: booking.duration_minutes,
     details: `Patient: ${booking.patient_name}\nPhone: ${booking.patient_phone}${booking.notes ? `\nNotes: ${booking.notes}` : ""}${booking.unique_id ? `\nBooking: ${booking.unique_id}` : ""}`,
     location: booking.patient_address || undefined,
   });
@@ -238,6 +241,7 @@ const NurseDashboard = () => {
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState("availability");
   const [scheduleDate, setScheduleDate] = useState(pakistanToday());
+  const [leaveDraft, setLeaveDraft] = useState<Leave>({ from: "", to: "", reason: "" });
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [bookingNotes, setBookingNotes] = useState("");
   const [busyGroup, setBusyGroup] = useState<string | null>(null);
@@ -252,6 +256,8 @@ const NurseDashboard = () => {
     services_offered: [] as string[],
     available_days: [] as string[],
     available_shifts: [] as string[],
+    slot_minutes: 60,
+    leave_days: [] as Leave[],
     emergency_available: false,
     per_visit_fee: "",
     per_hour_fee: "",
@@ -329,7 +335,10 @@ const NurseDashboard = () => {
         home_visit_radius: data.home_visit_radius?.toString() || "",
         services_offered: data.services_offered || [],
         available_days: data.available_days || [],
-        available_shifts: data.available_shifts || [],
+        // Older shift names (Morning, Evening, Night) become the matching start times.
+        available_shifts: availableVisitTimes({ available_shifts: data.available_shifts || [], slot_minutes: data.slot_minutes }, pakistanToday()),
+        slot_minutes: slotLength(data.slot_minutes),
+        leave_days: leaveList(data.leave_days),
         emergency_available: data.emergency_available || false,
         per_visit_fee: data.per_visit_fee?.toString() || "",
         per_hour_fee: data.per_hour_fee?.toString() || "",
@@ -473,6 +482,8 @@ const NurseDashboard = () => {
           services_offered: formData.services_offered,
           available_days: formData.available_days,
           available_shifts: formData.available_shifts,
+          slot_minutes: formData.slot_minutes,
+          leave_days: formData.leave_days,
           emergency_available: formData.emergency_available,
           per_visit_fee: parseInt(formData.per_visit_fee) || null,
           per_hour_fee: formData.per_hour_fee ? parseInt(formData.per_hour_fee) : null,
@@ -894,7 +905,7 @@ const NurseDashboard = () => {
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div>
-                    <p className="text-sm text-muted-foreground mb-3">Choose your weekly days and visit start times, then save. Check any date below to see your available and booked times in Pakistan time.</p>
+                    <p className="text-sm text-muted-foreground mb-3">Choose how long one visit takes, your weekly days and your start times, then save. Check any date below to see your available and booked times in Pakistan time.</p>
                     <Label className="text-xs mb-2 block">Available Days</Label>
                     <div className="flex flex-wrap gap-2">
                       {DAYS_OF_WEEK.map((day) => (
@@ -916,37 +927,135 @@ const NurseDashboard = () => {
                     </div>
                   </div>
                   <div>
-                    <Label className="text-xs mb-2 block">Available Visit Times (PKT)</Label>
-                    <div className="flex flex-wrap gap-2">
-                      {VISIT_TIMES.map((time) => (
-                        <Button key={time} type="button" size="sm"
-                          variant={availableVisitTimes({ available_shifts: formData.available_shifts }, scheduleDate).includes(time) ? "default" : "outline"}
-                          aria-label={`Available at ${time}`}
-                          aria-pressed={availableVisitTimes({ available_shifts: formData.available_shifts }, scheduleDate).includes(time)}
-                          onClick={() => {
-                            const selected = availableVisitTimes({ available_shifts: formData.available_shifts }, scheduleDate);
-                            setFormData(prev => ({ ...prev, available_shifts: selected.includes(time) ? selected.filter(t => t !== time) : [...selected, time] }));
-                          }}>
-                          {time}
+                    <Label className="text-xs mb-2 block">Length of One Visit</Label>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="Length of one visit">
+                      {SLOT_LENGTHS.map((minutes) => (
+                        <Button key={minutes} type="button" size="sm"
+                          variant={formData.slot_minutes === minutes ? "default" : "outline"}
+                          aria-pressed={formData.slot_minutes === minutes}
+                          onClick={() => setFormData(prev => ({
+                            ...prev,
+                            slot_minutes: minutes,
+                            // Times that do not exist for the new length are dropped.
+                            available_shifts: prev.available_shifts.filter(time => slotTimes(minutes).includes(time)),
+                          }))}>
+                          {minutes} minutes
                         </Button>
                       ))}
                     </div>
+                    <p className="text-xs text-muted-foreground mt-2">
+                      {formData.slot_minutes} minutes gives {slotTimes(formData.slot_minutes).length} times over 24 hours. Changing the length keeps only the times that still fit, so check your times below.
+                    </p>
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                      <Label className="text-xs">
+                        Available Visit Times (PKT) · {formData.available_shifts.length} of {slotTimes(formData.slot_minutes).length} selected
+                      </Label>
+                      <div className="flex gap-2">
+                        <Button type="button" size="sm" variant="ghost" className="h-7 text-xs"
+                          onClick={() => setFormData(prev => ({ ...prev, available_shifts: slotTimes(prev.slot_minutes) }))}>
+                          Select all
+                        </Button>
+                        <Button type="button" size="sm" variant="ghost" className="h-7 text-xs"
+                          onClick={() => setFormData(prev => ({ ...prev, available_shifts: [] }))}>
+                          Clear
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2" data-testid="visit-times">
+                      {slotTimes(formData.slot_minutes).map((time) => {
+                        const selected = formData.available_shifts.includes(time);
+                        return (
+                          <Button key={time} type="button" size="sm" className="text-xs px-1"
+                            variant={selected ? "default" : "outline"}
+                            aria-label={`Available at ${time}`}
+                            aria-pressed={selected}
+                            onClick={() => setFormData(prev => ({
+                              ...prev,
+                              available_shifts: slotTimes(prev.slot_minutes).filter(t => (t === time ? !selected : prev.available_shifts.includes(t))),
+                            }))}>
+                            {time}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border p-4 space-y-3">
+                    <div className="flex items-center gap-2">
+                      <CalendarOff className="w-4 h-4 text-rose-600" />
+                      <Label>Leave / Off Days</Label>
+                    </div>
+                    <p className="text-xs text-muted-foreground">Mark the dates you are off, with a reason such as Eid or a wedding. Patients see this on your profile and cannot book those dates.</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_1.5fr_auto] gap-2 items-end">
+                      <div>
+                        <Label htmlFor="leave-from" className="text-xs">From</Label>
+                        <Input id="leave-from" type="date" min={pakistanToday()} value={leaveDraft.from} className="text-xs h-8"
+                          onChange={e => setLeaveDraft(prev => ({ ...prev, from: e.target.value, to: prev.to && prev.to >= e.target.value ? prev.to : e.target.value }))} />
+                      </div>
+                      <div>
+                        <Label htmlFor="leave-to" className="text-xs">To</Label>
+                        <Input id="leave-to" type="date" min={leaveDraft.from || pakistanToday()} value={leaveDraft.to} className="text-xs h-8"
+                          onChange={e => setLeaveDraft(prev => ({ ...prev, to: e.target.value }))} />
+                      </div>
+                      <div>
+                        <Label htmlFor="leave-reason" className="text-xs">Reason</Label>
+                        <Input id="leave-reason" maxLength={80} placeholder="Eid, wedding, travel…" value={leaveDraft.reason} className="text-xs h-8"
+                          onChange={e => setLeaveDraft(prev => ({ ...prev, reason: e.target.value }))} />
+                      </div>
+                      <Button type="button" size="sm" variant="outline"
+                        onClick={() => {
+                          const to = leaveDraft.to || leaveDraft.from;
+                          if (!leaveDraft.from || to < leaveDraft.from) { toast.error("Choose the leave dates."); return; }
+                          if (!leaveDraft.reason.trim()) { toast.error("Add a reason for the leave."); return; }
+                          if (formData.leave_days.length >= 60) { toast.error("Remove an older leave first."); return; }
+                          setFormData(prev => ({ ...prev, leave_days: leaveList([...prev.leave_days, { from: leaveDraft.from, to, reason: leaveDraft.reason.trim() }]) }));
+                          setLeaveDraft({ from: "", to: "", reason: "" });
+                        }}>
+                        Add leave
+                      </Button>
+                    </div>
+                    {formData.leave_days.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">No leave marked.</p>
+                    ) : (
+                      <ul className="space-y-2" data-testid="leave-list">
+                        {formData.leave_days.map((item, index) => (
+                          <li key={`${item.from}-${item.to}-${index}`} className="flex items-center justify-between gap-2 rounded-md bg-muted px-3 py-2 text-sm">
+                            <span><span className="font-medium">{leaveLabel(item)}</span> — {item.reason}</span>
+                            <Button type="button" size="icon" variant="ghost" className="h-7 w-7" aria-label={`Remove leave ${leaveLabel(item)}`}
+                              onClick={() => setFormData(prev => ({ ...prev, leave_days: prev.leave_days.filter((_, i) => i !== index) }))}>
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <p className="text-xs text-muted-foreground">Press “Save Availability” to publish your times and leave.</p>
                   </div>
                   <div className="rounded-lg border p-4 space-y-3">
                     <Label htmlFor="nurse-schedule-date">Check a Date</Label>
                     <Input id="nurse-schedule-date" type="date" value={scheduleDate} min={pakistanToday()}
                       onChange={e => setScheduleDate(e.target.value)} />
                     <p className="text-sm font-medium">{visitDay(scheduleDate)} · PKT</p>
+                    {leaveOn(formData.leave_days, scheduleDate) && (
+                      <Badge variant="destructive">On leave — {leaveOn(formData.leave_days, scheduleDate)!.reason}</Badge>
+                    )}
                     <div className="flex flex-wrap gap-2">
-                      {VISIT_TIMES.map(time => {
-                        const booked = bookings.some(b => b.preferred_date === scheduleDate && b.preferred_time === time && b.status !== "cancelled");
+                      {slotTimes(formData.slot_minutes).map(time => {
+                        const booked = overlapsBooked(time, formData.slot_minutes, bookings
+                          .filter(b => b.preferred_date === scheduleDate && b.status !== "cancelled")
+                          .map(b => ({ time: b.preferred_time, minutes: (b as any).duration_minutes })));
                         const available = availableVisitTimes(formData, scheduleDate).includes(time);
-                        return <Badge key={time} variant={booked ? "destructive" : available ? "secondary" : "outline"}>
-                          {time} — {booked ? "Booked" : available ? "Available" : "Unavailable"}
+                        if (!booked && !available) return null;
+                        return <Badge key={time} variant={booked ? "destructive" : "secondary"}>
+                          {time} — {booked ? "Booked" : "Available"}
                         </Badge>;
                       })}
                     </div>
-                    <p className="text-xs text-muted-foreground">This date preview uses your selected weekly schedule. Existing bookings stay reserved when you change availability.</p>
+                    {availableVisitTimes(formData, scheduleDate).length === 0 && (
+                      <p className="text-xs text-muted-foreground">No times open for patients on this date.</p>
+                    )}
+                    <p className="text-xs text-muted-foreground">Existing bookings stay reserved when you change availability.</p>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>

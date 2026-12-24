@@ -25,7 +25,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { fdb } from "@/lib/firestoreDb";
 import { createNurseVisits, takenNurseTimes } from "@/lib/bookingStore";
-import { MAX_VISITS, VISIT_TIMES, pakistanToday, availableVisitTimes, offerTotal, visitDay, visitStart, visitsProblem, type Visit } from "@/lib/visits";
+import { MAX_VISITS, pakistanToday, availableVisitTimes, offerTotal, visitDay, visitStart, visitsProblem, slotLength, slotTimes, overlapsBooked, leaveOn, upcomingLeave, leaveLabel, type Visit } from "@/lib/visits";
 import { generateBookingUniqueId } from "@/utils/generateBookingId";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWallet } from "@/hooks/useWallet";
@@ -65,6 +65,8 @@ interface Nurse {
   department_experience: string[];
   available_days: string[];
   available_shifts: string[];
+  slot_minutes?: number | null;
+  leave_days?: unknown;
   emergency_available: boolean;
   per_visit_fee: number;
   per_hour_fee: number | null;
@@ -118,7 +120,7 @@ const NurseDetail = () => {
   // Each visit has its own date and time; the offer is the price for one visit.
   const [visits, setVisits] = useState<Visit[]>([{ date: "", time: "" }]);
   const [offer, setOffer] = useState("");
-  const [takenTimes, setTakenTimes] = useState<Record<string, string[]>>({});
+  const [takenTimes, setTakenTimes] = useState<Record<string, Array<{ time: string; minutes: number | null }>>>({});
   const visitDates = visits.map((visit) => visit.date).filter(Boolean).join(",");
 
   useEffect(() => {
@@ -129,7 +131,8 @@ const NurseDetail = () => {
   useEffect(() => {
     if (!nurse || !user || !showBookingDialog) return;
     for (const day of new Set(visitDates.split(",").filter(Boolean))) {
-      takenNurseTimes(nurse.id, day, VISIT_TIMES).then((times) =>
+      // Visits booked under any visit length count, so a changed length never double-books.
+      takenNurseTimes(nurse.id, day, [...new Set([30, 45, 60].flatMap(slotTimes))]).then((times) =>
         setTakenTimes((current) => ({ ...current, [day]: times })));
     }
   }, [nurse, user, visitDates, showBookingDialog]);
@@ -249,8 +252,13 @@ const NurseDetail = () => {
       toast.error("Please fill all required fields");
       return;
     }
-    const problem = visitsProblem(visits) || (visits.some((visit) => !availableVisitTimes(nurse, visit.date).includes(visit.time))
-      ? "Choose a time within the nurse’s available days and hours." : null);
+    const onLeave = visits.map((visit) => leaveOn(nurse.leave_days, visit.date)).find(Boolean);
+    const problem = visitsProblem(visits)
+      || (onLeave ? `The nurse is on leave ${leaveLabel(onLeave)} (${onLeave.reason}). Choose another date.` : null)
+      || (visits.some((visit) => !availableVisitTimes(nurse, visit.date).includes(visit.time))
+        ? "Choose a time within the nurse’s available days and hours." : null)
+      || (visits.some((visit) => overlapsBooked(visit.time, slotLength(nurse.slot_minutes), takenTimes[visit.date] || []))
+        ? "One of these times is already booked. Please choose another time." : null);
     if (problem) {
       toast.error(problem);
       return;
@@ -284,6 +292,7 @@ const NurseDetail = () => {
         service_needed: bookingForm.service_needed,
         preferred_date: visit.date,
         preferred_time: visit.time,
+        duration_minutes: slotLength(nurse.slot_minutes),
         notes: bookingForm.notes || null,
         unique_id: ordered.length > 1 ? `${uniqueId}-${index + 1}` : uniqueId,
         group_id: groupId,
@@ -564,8 +573,22 @@ const NurseDetail = () => {
                       })}
                     </div>
                   </div>
+                  {upcomingLeave(nurse.leave_days).length > 0 && (
+                    <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900" data-testid="nurse-leave">
+                      <p className="text-xs font-semibold mb-1">
+                        {leaveOn(nurse.leave_days, pakistanToday()) ? "On leave now" : "Upcoming leave"}
+                      </p>
+                      <ul className="space-y-1">
+                        {upcomingLeave(nurse.leave_days).map((item, idx) => (
+                          <li key={idx} className="text-xs">
+                            <span className="font-medium">{leaveLabel(item)}</span>{item.reason ? ` — ${item.reason}` : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                   <div>
-                    <p className="text-xs text-muted-foreground mb-2">Available Times (PKT)</p>
+                    <p className="text-xs text-muted-foreground mb-2">Available Times (PKT) · each visit {slotLength(nurse.slot_minutes)} minutes</p>
                     <div className="flex flex-wrap gap-2">
                       {nurse.available_shifts?.map((shift, idx) => (
                         <Badge key={idx} variant="outline" className="text-xs">
@@ -779,14 +802,16 @@ const NurseDetail = () => {
                                       const start = visit.date ? visitStart(visit.date, time) : null;
                                       const past = !!start && start.getTime() <= Date.now();
                                       const chosen = visits.some((other, i) => i !== index && other.date === visit.date && other.time === time);
-                                      const booked = taken.includes(time);
+                                      const booked = overlapsBooked(time, slotLength(nurse.slot_minutes), taken);
                                       return (
                                         <SelectItem key={time} value={time} disabled={past || chosen || booked} className="text-xs">
                                           {time}{booked ? " — booked" : ""}
                                         </SelectItem>
                                       );
                                     })}
-                                    {availableVisitTimes(nurse, visit.date).length === 0 && <p className="p-2 text-xs text-muted-foreground">Not available on this day. Choose another date.</p>}
+                                    {availableVisitTimes(nurse, visit.date).length === 0 && <p className="p-2 text-xs text-muted-foreground">
+                                      {leaveOn(nurse.leave_days, visit.date) ? `On leave — ${leaveOn(nurse.leave_days, visit.date)!.reason}. Choose another date.` : "Not available on this day. Choose another date."}
+                                    </p>}
                                   </SelectContent>
                                 </Select>
                                 <Button

@@ -2419,6 +2419,7 @@ export type Database = {
           institute_name: string | null
           is_featured: boolean | null
           languages_spoken: string[] | null
+          leave_days: NonNullable<Json>
           monthly_package_fee: number | null
           per_hour_fee: number | null
           per_visit_fee: number | null
@@ -2434,6 +2435,7 @@ export type Database = {
           reviewed_at: string | null
           reviewed_by: string | null
           services_offered: string[]
+          slot_minutes: number
           status: string
           terms_accepted: boolean | null
           updated_at: string
@@ -2471,6 +2473,7 @@ export type Database = {
           institute_name?: string | null
           is_featured?: boolean | null
           languages_spoken?: string[] | null
+          leave_days?: NonNullable<Json>
           monthly_package_fee?: number | null
           per_hour_fee?: number | null
           per_visit_fee?: number | null
@@ -2486,6 +2489,7 @@ export type Database = {
           reviewed_at?: string | null
           reviewed_by?: string | null
           services_offered?: string[]
+          slot_minutes?: number
           status?: string
           terms_accepted?: boolean | null
           updated_at?: string
@@ -2522,6 +2526,7 @@ export type Database = {
           institute_name?: string | null
           is_featured?: boolean | null
           languages_spoken?: string[] | null
+          leave_days?: NonNullable<Json>
           monthly_package_fee?: number | null
           per_hour_fee?: number | null
           per_visit_fee?: number | null
@@ -2537,6 +2542,7 @@ export type Database = {
           reviewed_at?: string | null
           reviewed_by?: string | null
           services_offered?: string[]
+          slot_minutes?: number
           status?: string
           terms_accepted?: boolean | null
           updated_at?: string
@@ -3470,6 +3476,7 @@ export type Database = {
           institute_name: string | null
           is_featured: boolean | null
           languages_spoken: string[] | null
+          leave_days: Json | null
           monthly_package_fee: number | null
           per_hour_fee: number | null
           per_visit_fee: number | null
@@ -3478,6 +3485,7 @@ export type Database = {
           rating: number | null
           review_count: number | null
           services_offered: string[] | null
+          slot_minutes: number | null
           status: string | null
           user_id: string | null
           weekly_availability: Json | null
@@ -3500,6 +3508,7 @@ export type Database = {
           institute_name?: string | null
           is_featured?: boolean | null
           languages_spoken?: string[] | null
+          leave_days?: Json | null
           monthly_package_fee?: number | null
           per_hour_fee?: number | null
           per_visit_fee?: number | null
@@ -3508,6 +3517,7 @@ export type Database = {
           rating?: number | null
           review_count?: number | null
           services_offered?: string[] | null
+          slot_minutes?: number | null
           status?: string | null
           user_id?: string | null
           weekly_availability?: Json | null
@@ -3529,6 +3539,7 @@ export type Database = {
           institute_name?: string | null
           is_featured?: boolean | null
           languages_spoken?: string[] | null
+          leave_days?: Json | null
           monthly_package_fee?: number | null
           per_hour_fee?: number | null
           per_visit_fee?: number | null
@@ -3537,6 +3548,7 @@ export type Database = {
           rating?: number | null
           review_count?: number | null
           services_offered?: string[] | null
+          slot_minutes?: number | null
           status?: string | null
           user_id?: string | null
           weekly_availability?: Json | null

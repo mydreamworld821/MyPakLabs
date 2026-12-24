@@ -88,13 +88,17 @@ const cancelWithSlot = async (kind: Kind, id: string, extra: Row = {}): Promise<
   }
 };
 
-/** Which of these times a nurse already has booked on a day. */
-export const takenNurseTimes = async (nurseId: string, day: string, times: string[]): Promise<string[]> => {
+/** The visits a nurse already has booked on a day, among these start times, with each visit's length. */
+export const takenNurseTimes = async (
+  nurseId: string, day: string, times: string[],
+): Promise<Array<{ time: string; minutes: number | null }>> => {
   const held = await Promise.all(
     times.map((time) =>
-      getDoc(doc(db, kinds.nurse.slots, slotKey(nurseId, day, time))).then((s) => s.exists()).catch(() => false)),
+      getDoc(doc(db, kinds.nurse.slots, slotKey(nurseId, day, time)))
+        .then((s) => (s.exists() ? { time, minutes: (s.data().duration_minutes as number) ?? null } : null))
+        .catch(() => null)),
   );
-  return times.filter((_, index) => held[index]);
+  return held.filter(Boolean) as Array<{ time: string; minutes: number | null }>;
 };
 
 /**
@@ -117,6 +121,7 @@ export const createNurseVisits = async (inputs: Row[]): Promise<{ data: Row[] | 
         [k.link]: row.id,
         [k.provider]: row[k.provider],
         nurse_user_id: row.nurse_user_id ?? null,
+        duration_minutes: row.duration_minutes ?? null,
         patient_id: row.patient_id,
         created_at: row.created_at,
       });

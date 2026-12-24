@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
 import { authenticate, relatedUserIds } from "../_shared/caller.ts";
+import { memberAlert } from "./content.ts";
 
 const PayloadSchema = z.object({
   title: z.string().trim().min(1).max(200),
@@ -59,7 +60,14 @@ Deno.serve(async (req) => {
 
     const parsed = PayloadSchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return json(400, { error: parsed.error.flatten().fieldErrors });
-    const payload = parsed.data;
+    let payload = parsed.data;
+
+    // Only staff choose the wording. Everyone else gets fixed text for the kind of alert.
+    if (!caller.isStaff) {
+      const alert = memberAlert(payload.data);
+      if (!alert) return json(400, { error: "Unsupported alert type" });
+      payload = { ...payload, ...alert };
+    }
 
     let tokens: string[] = [];
 
@@ -113,11 +121,11 @@ Deno.serve(async (req) => {
           to: token,
           // DATA-ONLY: Let client create notification locally
           data: {
+            ...payload.data,
             type: notifType,
             title: payload.title,
             body: payload.body,
             timestamp: Date.now().toString(),
-            ...payload.data,
           },
           // High priority for immediate delivery
           priority: isEmergency ? "high" : "high",

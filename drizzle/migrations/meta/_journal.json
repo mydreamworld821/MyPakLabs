@@ -29,6 +29,13 @@
       "when": 1798074790850,
       "tag": "0003_add_nurse_visit_earnings",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798075701754,
+      "tag": "0004_lock_nurse_earnings_and_offer_price",
+      "breakpoints": true
     }
   ]
 }

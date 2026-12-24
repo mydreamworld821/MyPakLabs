@@ -381,22 +381,12 @@ export default function NurseActiveJob() {
         .eq("request_id", id)
         .eq("nurse_id", nurseId);
 
-      // Add earnings to nurse wallet (10% commission calculated automatically)
-      const { error: earningsError } = await supabase.rpc('add_nurse_earnings', {
-        p_nurse_id: nurseId,
-        p_booking_type: 'emergency',
-        p_booking_id: id,
-        p_amount: job.offer.offered_price
-      });
-
-      if (earningsError) {
-        console.error('Error adding earnings:', earningsError);
-      }
+      // Earnings for an emergency job are recorded by staff, never by the nurse.
 
       setUpdating(false);
       toast({
         title: "Job Completed! 🎉",
-        description: "Great work! Earnings added to your wallet.",
+        description: "Great work! Your earnings will be added once our team confirms the visit.",
       });
       navigate("/nurse-dashboard");
     } catch (error) {

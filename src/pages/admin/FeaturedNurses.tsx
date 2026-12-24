@@ -13,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { 
   Heart, 
@@ -52,7 +52,7 @@ const AdminFeaturedNurses = () => {
   const fetchNurses = async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("nurses")
         .select("*")
         .eq("status", "approved")
@@ -76,7 +76,7 @@ const AdminFeaturedNurses = () => {
     try {
       const newFeaturedOrder = nurse.is_featured ? 0 : featuredNurses.length + 1;
       
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("nurses")
         .update({ 
           is_featured: !nurse.is_featured,
@@ -103,8 +103,8 @@ const AdminFeaturedNurses = () => {
       const prevNurse = featuredNurses[index - 1];
       
       await Promise.all([
-        supabase.from("nurses").update({ featured_order: index }).eq("id", nurse.id),
-        supabase.from("nurses").update({ featured_order: index + 1 }).eq("id", prevNurse.id)
+        adminDb.from("nurses").update({ featured_order: index }).eq("id", nurse.id),
+        adminDb.from("nurses").update({ featured_order: index + 1 }).eq("id", prevNurse.id)
       ]);
 
       toast.success("Order updated");
@@ -124,8 +124,8 @@ const AdminFeaturedNurses = () => {
       const nextNurse = featuredNurses[index + 1];
       
       await Promise.all([
-        supabase.from("nurses").update({ featured_order: index + 2 }).eq("id", nurse.id),
-        supabase.from("nurses").update({ featured_order: index + 1 }).eq("id", nextNurse.id)
+        adminDb.from("nurses").update({ featured_order: index + 2 }).eq("id", nurse.id),
+        adminDb.from("nurses").update({ featured_order: index + 1 }).eq("id", nextNurse.id)
       ]);
 
       toast.success("Order updated");

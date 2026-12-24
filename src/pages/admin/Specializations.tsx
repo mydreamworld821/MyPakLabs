@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Loader2, Stethoscope } from "lucide-react";
 import ImageUpload from "@/components/admin/ImageUpload";
@@ -54,7 +54,7 @@ const AdminSpecializations = () => {
 
   const fetchSpecializations = async () => {
     try {
-      const { data: specs, error } = await supabase
+      const { data: specs, error } = await adminDb
         .from("doctor_specializations")
         .select("*")
         .order("display_order", { ascending: true });
@@ -62,7 +62,7 @@ const AdminSpecializations = () => {
       if (error) throw error;
 
       // Get doctor counts for each specialization
-      const { data: doctors } = await supabase
+      const { data: doctors } = await adminDb
         .from("doctors")
         .select("specialization_id")
         .eq("status", "approved");
@@ -108,7 +108,7 @@ const AdminSpecializations = () => {
       const slug = generateSlug(formData.name);
       
       if (editingSpec) {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("doctor_specializations")
           .update({
             name: formData.name.trim(),
@@ -124,7 +124,7 @@ const AdminSpecializations = () => {
         if (error) throw error;
         toast.success("Specialization updated");
       } else {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("doctor_specializations")
           .insert({
             name: formData.name.trim(),
@@ -165,7 +165,7 @@ const AdminSpecializations = () => {
     if (!confirm("Are you sure you want to delete this specialization?")) return;
 
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("doctor_specializations")
         .delete()
         .eq("id", id);

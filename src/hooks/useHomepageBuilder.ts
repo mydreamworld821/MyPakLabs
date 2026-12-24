@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { HomepageSection } from "@/hooks/useHomepageSections";
 
@@ -225,7 +226,7 @@ export const useHomepageBuilder = () => {
         layout_mode: section.layout_mode,
       };
 
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("homepage_sections")
         .insert(payload)
         .select()
@@ -254,7 +255,7 @@ export const useHomepageBuilder = () => {
     }
 
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("homepage_sections")
         .delete()
         .eq("id", id);
@@ -298,7 +299,7 @@ export const useHomepageBuilder = () => {
         custom_content: null,
       };
 
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("homepage_sections")
         .insert(payload)
         .select()
@@ -379,7 +380,7 @@ export const useHomepageBuilder = () => {
           layout_mode: section.layout_mode,
         };
 
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("homepage_sections")
           .update(payload)
           .eq("id", section.id);

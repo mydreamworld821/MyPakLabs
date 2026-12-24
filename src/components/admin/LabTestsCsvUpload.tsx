@@ -1,7 +1,7 @@
 import { useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { Upload, Download, Loader2, FileSpreadsheet, CheckCircle2, XCircle, Trash2, AlertTriangle } from "lucide-react";
 import {
@@ -56,7 +56,7 @@ const LabTestsCsvUpload = ({ labId, labName, onSuccess }: LabTestsCsvUploadProps
   const handleDialogOpen = async (open: boolean) => {
     setIsOpen(open);
     if (open) {
-      const { count } = await supabase
+      const { count } = await adminDb
         .from("lab_tests")
         .select("*", { count: "exact", head: true })
         .eq("lab_id", labId);
@@ -66,7 +66,7 @@ const LabTestsCsvUpload = ({ labId, labName, onSuccess }: LabTestsCsvUploadProps
 
   const downloadTemplate = async () => {
     // Fetch ONLY tests that are already configured for THIS lab
-    const { data: labTests, error } = await supabase
+    const { data: labTests, error } = await adminDb
       .from("lab_tests")
       .select(`
         price,
@@ -259,7 +259,7 @@ const LabTestsCsvUpload = ({ labId, labName, onSuccess }: LabTestsCsvUploadProps
   const deleteAllLabTests = async () => {
     setIsDeleting(true);
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("lab_tests")
         .delete()
         .eq("lab_id", labId);
@@ -310,7 +310,7 @@ const LabTestsCsvUpload = ({ labId, labName, onSuccess }: LabTestsCsvUploadProps
       }
 
       // Fetch all tests to map names to IDs
-      const { data: allTests, error: testsError } = await supabase
+      const { data: allTests, error: testsError } = await adminDb
         .from("tests")
         .select("id, name")
         .eq("is_active", true);
@@ -322,7 +322,7 @@ const LabTestsCsvUpload = ({ labId, labName, onSuccess }: LabTestsCsvUploadProps
       );
 
       // Fetch existing lab tests in one query
-      const { data: existingLabTests } = await supabase
+      const { data: existingLabTests } = await adminDb
         .from("lab_tests")
         .select("id, test_id")
         .eq("lab_id", labId);
@@ -351,7 +351,7 @@ const LabTestsCsvUpload = ({ labId, labName, onSuccess }: LabTestsCsvUploadProps
           is_active: true
         }));
 
-        const { data: createdTests, error: createError } = await supabase
+        const { data: createdTests, error: createError } = await adminDb
           .from("tests")
           .insert(testsToCreate)
           .select("id, name");
@@ -363,7 +363,7 @@ const LabTestsCsvUpload = ({ labId, labName, onSuccess }: LabTestsCsvUploadProps
             try {
               // Generate a unique slug with timestamp
               const uniqueSlug = `${testData.slug}-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
-              const { data: singleTest, error: singleError } = await supabase
+              const { data: singleTest, error: singleError } = await adminDb
                 .from("tests")
                 .insert({ ...testData, slug: uniqueSlug })
                 .select("id, name")
@@ -416,7 +416,7 @@ const LabTestsCsvUpload = ({ labId, labName, onSuccess }: LabTestsCsvUploadProps
         const existingId = existingTestMap.get(testId);
         
         if (existingId) {
-          toUpdate.push({ id: existingId, data: labTestData });
+          toUpdate.push({ id: existingId as string, data: labTestData });
           const priceInfo = row.discounted_price ? `Rs.${row.discounted_price}` : "price pending";
           importResults.push({
             success: true,
@@ -440,7 +440,7 @@ const LabTestsCsvUpload = ({ labId, labName, onSuccess }: LabTestsCsvUploadProps
 
       // Batch insert new tests
       if (toInsert.length > 0) {
-        const { error: insertError } = await supabase
+        const { error: insertError } = await adminDb
           .from("lab_tests")
           .insert(toInsert);
         
@@ -457,7 +457,7 @@ const LabTestsCsvUpload = ({ labId, labName, onSuccess }: LabTestsCsvUploadProps
 
       // Batch update existing tests
       for (const item of toUpdate) {
-        const { error: updateError } = await supabase
+        const { error: updateError } = await adminDb
           .from("lab_tests")
           .update(item.data)
           .eq("id", item.id);
@@ -481,7 +481,7 @@ const LabTestsCsvUpload = ({ labId, labName, onSuccess }: LabTestsCsvUploadProps
         onSuccess();
         
         // Update existing count
-        const { count } = await supabase
+        const { count } = await adminDb
           .from("lab_tests")
           .select("*", { count: "exact", head: true })
           .eq("lab_id", labId);

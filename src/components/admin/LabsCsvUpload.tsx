@@ -7,7 +7,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { Upload, Download, FileText, Loader2, CheckCircle, XCircle } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -114,7 +114,7 @@ const LabsCsvUpload = ({ onSuccess }: LabsCsvUploadProps) => {
             is_active: row.is_active?.toLowerCase() !== "false"
           };
 
-          const { error } = await supabase.from("labs").insert(labData);
+          const { error } = await adminDb.from("labs").insert(labData);
 
           if (error) {
             importResults.push({

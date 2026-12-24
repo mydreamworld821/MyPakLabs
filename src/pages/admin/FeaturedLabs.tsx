@@ -27,7 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { Star, Loader2, Building2, ArrowUp, ArrowDown, Plus, X, Percent } from "lucide-react";
 
@@ -63,7 +63,7 @@ const AdminFeaturedLabs = () => {
 
   const fetchLabs = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("labs")
         .select("id, name, slug, logo_url, discount_percentage, rating, review_count, is_featured, featured_order, is_active")
         .eq("is_active", true)
@@ -95,7 +95,7 @@ const AdminFeaturedLabs = () => {
 
     setIsSaving(true);
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("labs")
         .update({ 
           is_featured: true, 
@@ -120,7 +120,7 @@ const AdminFeaturedLabs = () => {
 
   const handleRemoveFeatured = async (labId: string) => {
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("labs")
         .update({ is_featured: false, featured_order: 0 })
         .eq("id", labId);
@@ -137,7 +137,7 @@ const AdminFeaturedLabs = () => {
 
   const handleUpdateOrder = async (labId: string, newOrder: number) => {
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("labs")
         .update({ featured_order: newOrder })
         .eq("id", labId);
@@ -158,8 +158,8 @@ const AdminFeaturedLabs = () => {
     const prevLab = featuredLabs[index - 1];
     
     await Promise.all([
-      supabase.from("labs").update({ featured_order: prevLab.featured_order }).eq("id", currentLab.id),
-      supabase.from("labs").update({ featured_order: currentLab.featured_order }).eq("id", prevLab.id)
+      adminDb.from("labs").update({ featured_order: prevLab.featured_order }).eq("id", currentLab.id),
+      adminDb.from("labs").update({ featured_order: currentLab.featured_order }).eq("id", prevLab.id)
     ]);
     
     fetchLabs();
@@ -171,8 +171,8 @@ const AdminFeaturedLabs = () => {
     const nextLab = featuredLabs[index + 1];
     
     await Promise.all([
-      supabase.from("labs").update({ featured_order: nextLab.featured_order }).eq("id", currentLab.id),
-      supabase.from("labs").update({ featured_order: currentLab.featured_order }).eq("id", nextLab.id)
+      adminDb.from("labs").update({ featured_order: nextLab.featured_order }).eq("id", currentLab.id),
+      adminDb.from("labs").update({ featured_order: currentLab.featured_order }).eq("id", nextLab.id)
     ]);
     
     fetchLabs();

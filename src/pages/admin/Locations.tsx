@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,8 +55,8 @@ const Locations = () => {
   const fetchData = async () => {
     try {
       const [provincesRes, citiesRes] = await Promise.all([
-        supabase.from("provinces").select("*").order("display_order"),
-        supabase.from("cities").select("*").order("display_order")
+        adminDb.from("provinces").select("*").order("display_order"),
+        adminDb.from("cities").select("*").order("display_order")
       ]);
 
       if (provincesRes.data) setProvinces(provincesRes.data);
@@ -97,7 +97,7 @@ const Locations = () => {
 
     try {
       if (editingProvince) {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("provinces")
           .update({
             name: provinceName.trim(),
@@ -109,7 +109,7 @@ const Locations = () => {
         if (error) throw error;
         toast.success("Province updated");
       } else {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("provinces")
           .insert({
             name: provinceName.trim(),
@@ -132,7 +132,7 @@ const Locations = () => {
     if (!confirm("Delete this province? All cities under it will also be deleted.")) return;
 
     try {
-      const { error } = await supabase.from("provinces").delete().eq("id", id);
+      const { error } = await adminDb.from("provinces").delete().eq("id", id);
       if (error) throw error;
       toast.success("Province deleted");
       fetchData();
@@ -171,7 +171,7 @@ const Locations = () => {
 
     try {
       if (editingCity) {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("cities")
           .update({
             name: cityName.trim(),
@@ -184,7 +184,7 @@ const Locations = () => {
         if (error) throw error;
         toast.success("City updated");
       } else {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("cities")
           .insert({
             name: cityName.trim(),
@@ -208,7 +208,7 @@ const Locations = () => {
     if (!confirm("Delete this city?")) return;
 
     try {
-      const { error } = await supabase.from("cities").delete().eq("id", id);
+      const { error } = await adminDb.from("cities").delete().eq("id", id);
       if (error) throw error;
       toast.success("City deleted");
       fetchData();
@@ -252,7 +252,7 @@ const Locations = () => {
       const uniqueCityNames = [...new Map(cityNames.map(name => [name.toLowerCase(), name])).values()];
 
       // Fetch fresh data from database to check for existing cities
-      const { data: existingCitiesData } = await supabase
+      const { data: existingCitiesData } = await adminDb
         .from("cities")
         .select("name")
         .eq("province_id", bulkProvinceId);
@@ -273,7 +273,7 @@ const Locations = () => {
       }
 
       // Get the current max display order for this province
-      const { data: maxOrderData } = await supabase
+      const { data: maxOrderData } = await adminDb
         .from("cities")
         .select("display_order")
         .eq("province_id", bulkProvinceId)
@@ -297,7 +297,7 @@ const Locations = () => {
 
       for (let i = 0; i < citiesToInsert.length; i += batchSize) {
         const batch = citiesToInsert.slice(i, i + batchSize);
-        const { error } = await supabase.from("cities").insert(batch);
+        const { error } = await adminDb.from("cities").insert(batch);
         
         if (error) {
           // If we still get a duplicate error, skip and continue

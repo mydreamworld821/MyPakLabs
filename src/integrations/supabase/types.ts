@@ -3573,6 +3573,15 @@ export type Database = {
         }
         Returns: undefined
       }
+      add_nurse_earnings_verified: {
+        Args: {
+          p_booking_id: string
+          p_booking_type: string
+          p_nurse_id: string
+          p_patient_id?: string
+        }
+        Returns: undefined
+      }
       add_wallet_credits: {
         Args: {
           p_credits: number

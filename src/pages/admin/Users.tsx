@@ -19,10 +19,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { Search, Users, Loader2, Shield, User } from "lucide-react";
 import { format } from "date-fns";
+import { invokeFunction } from "@/lib/invokeFunction";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface Profile {
   id: string;
@@ -31,6 +33,17 @@ interface Profile {
   phone: string | null;
   city: string | null;
   created_at: string;
+  email?: string | null;
+  also?: string[];
+}
+
+interface Account {
+  uid: string;
+  email: string | null;
+  name: string | null;
+  created_at: string | null;
+  role: string;
+  also: string[];
 }
 
 interface UserRole {
@@ -45,6 +58,9 @@ const AdminUsers = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [isUpdating, setIsUpdating] = useState<string | null>(null);
+  // False until the Firebase key that lets the panel read and change roles has been added.
+  const [rolesReady, setRolesReady] = useState(true);
+  const { user: currentUser } = useAuth();
 
   useEffect(() => {
     fetchData();
@@ -52,20 +68,49 @@ const AdminUsers = () => {
 
   const fetchData = async () => {
     try {
-      const [profilesResult, rolesResult] = await Promise.all([
-        supabase.from("profiles").select("*").order("created_at", { ascending: false }),
-        supabase.from("user_roles").select("user_id, role")
+      const [profilesResult, accountsResult] = await Promise.all([
+        adminDb.from("profiles").select("*").order("created_at", { ascending: false }),
+        invokeFunction("admin-users", { body: { action: "list" } }),
       ]);
 
       if (profilesResult.error) throw profilesResult.error;
-      if (rolesResult.error) throw rolesResult.error;
 
-      setProfiles(profilesResult.data || []);
-
+      const accounts: Account[] = accountsResult.data?.configured ? accountsResult.data.users : [];
       const rolesMap: Record<string, string> = {};
-      (rolesResult.data || []).forEach((role: UserRole) => {
-        rolesMap[role.user_id] = role.role;
-      });
+
+      if (accounts.length > 0) {
+        // Everyone who has signed in with Google, joined with the details they saved in their profile.
+        const byUser = new Map<string, Profile>(
+          (profilesResult.data || []).map((profile: Profile) => [profile.user_id, profile]),
+        );
+        const rows: Profile[] = accounts.map((account) => {
+          const profile = byUser.get(account.uid);
+          byUser.delete(account.uid);
+          rolesMap[account.uid] = account.role;
+          return {
+            id: profile?.id || account.uid,
+            user_id: account.uid,
+            full_name: profile?.full_name || account.name,
+            phone: profile?.phone || null,
+            city: profile?.city || null,
+            created_at: profile?.created_at || account.created_at || new Date().toISOString(),
+            email: account.email,
+            also: account.also,
+          };
+        });
+        rows.push(...byUser.values());
+        rows.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+        setProfiles(rows);
+        setRolesReady(true);
+      } else {
+        // Without the Firebase key, show the roles saved before the move to Firebase (read-only).
+        const rolesResult = await adminDb.from("user_roles").select("user_id, role");
+        (rolesResult.data || []).forEach((role: UserRole) => {
+          if (role.role === "admin" || rolesMap[role.user_id] !== "admin") rolesMap[role.user_id] = role.role;
+        });
+        setProfiles(profilesResult.data || []);
+        setRolesReady(false);
+      }
       setUserRoles(rolesMap);
     } catch (error) {
       console.error("Error fetching data:", error);
@@ -79,31 +124,20 @@ const AdminUsers = () => {
     setIsUpdating(userId);
 
     try {
-      // Check if role exists
-      const existingRole = userRoles[userId];
-      
-      if (existingRole) {
-        // Update existing role
-        const { error } = await supabase
-          .from("user_roles")
-          .update({ role: newRole as any })
-          .eq("user_id", userId);
-
-        if (error) throw error;
-      } else {
-        // Insert new role
-        const { error } = await supabase
-          .from("user_roles")
-          .insert({ user_id: userId, role: newRole as any });
-
-        if (error) throw error;
+      const { data, error } = await invokeFunction("admin-users", {
+        body: { action: "setRole", uid: userId, role: newRole },
+      });
+      if (error) {
+        const reason = await (error as any).context?.json?.().catch(() => null);
+        throw new Error(reason?.error || "Failed to update user role");
       }
+      if (!data?.configured) throw new Error("Roles cannot be changed until the Firebase key is added.");
 
-      toast.success("User role updated");
+      toast.success("User role updated. It applies the next time they sign in.");
       fetchData();
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error updating role:", error);
-      toast.error("Failed to update user role");
+      toast.error(error.message || "Failed to update user role");
     } finally {
       setIsUpdating(null);
     }
@@ -111,7 +145,9 @@ const AdminUsers = () => {
 
   const filteredProfiles = profiles.filter(profile => {
     const matchesSearch = 
+      !searchQuery ||
       profile.full_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      profile.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       profile.phone?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       profile.city?.toLowerCase().includes(searchQuery.toLowerCase());
     
@@ -130,6 +166,15 @@ const AdminUsers = () => {
             Manage user accounts and roles
           </p>
         </div>
+
+        {!rolesReady && !isLoading && (
+          <Card className="mb-6 bg-muted">
+            <CardContent className="p-4 text-sm text-muted-foreground">
+              Roles shown here are the ones saved before the move to Firebase. To see every Google account's
+              email and change roles, the Firebase service account key must be added to the backend secrets.
+            </CardContent>
+          </Card>
+        )}
 
         {/* Filters */}
         <Card className="mb-6">
@@ -202,8 +247,15 @@ const AdminUsers = () => {
                                   {profile.full_name || "Unnamed User"}
                                 </p>
                                 <p className="text-sm text-muted-foreground">
-                                  {profile.user_id.slice(0, 8)}...
+                                  {profile.email || `${profile.user_id.slice(0, 8)}...`}
                                 </p>
+                                {profile.also && profile.also.length > 0 && (
+                                  <div className="flex gap-1 mt-1">
+                                    {profile.also.map((extra) => (
+                                      <Badge key={extra} variant="secondary" className="capitalize">{extra}</Badge>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
                             </div>
                           </TableCell>
@@ -213,7 +265,7 @@ const AdminUsers = () => {
                             <Select
                               value={role}
                               onValueChange={(value) => handleRoleChange(profile.user_id, value)}
-                              disabled={isUpdating === profile.user_id}
+                              disabled={isUpdating === profile.user_id || !rolesReady || profile.user_id === currentUser?.id}
                             >
                               <SelectTrigger className="w-[130px]">
                                 <SelectValue />

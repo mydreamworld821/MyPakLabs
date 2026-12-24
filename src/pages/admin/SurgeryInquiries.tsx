@@ -28,7 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import {
@@ -83,7 +83,7 @@ const SurgeryInquiries = () => {
 
   const fetchInquiries = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("surgery_inquiries")
         .select("*")
         .order("created_at", { ascending: false });
@@ -112,7 +112,7 @@ const SurgeryInquiries = () => {
 
     setUpdating(true);
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("surgery_inquiries")
         .update({
           status: editData.status,

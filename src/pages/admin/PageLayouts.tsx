@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -67,7 +67,7 @@ const PageLayouts = () => {
   const { data: pages, isLoading } = useQuery({
     queryKey: ["page-layout-settings"],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("page_layout_settings")
         .select("*")
         .order("page_title");
@@ -87,7 +87,7 @@ const PageLayouts = () => {
   const saveMutation = useMutation({
     mutationFn: async (data: Partial<PageLayoutSettings>) => {
       if (!settings) return;
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("page_layout_settings")
         .update(data)
         .eq("id", settings.id);

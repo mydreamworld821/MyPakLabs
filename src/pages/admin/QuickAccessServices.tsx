@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
@@ -121,7 +121,7 @@ const QuickAccessServicesAdmin = () => {
   const { data: services = [], isLoading } = useQuery({
     queryKey: ["quick-access-services-admin"],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("quick_access_services")
         .select("*")
         .order("display_order", { ascending: true });
@@ -133,7 +133,7 @@ const QuickAccessServicesAdmin = () => {
   const saveMutation = useMutation({
     mutationFn: async (data: typeof formData & { id?: string }) => {
       if (data.id) {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("quick_access_services")
           .update({
             title: data.title,
@@ -148,7 +148,7 @@ const QuickAccessServicesAdmin = () => {
           .eq("id", data.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("quick_access_services").insert({
+        const { error } = await adminDb.from("quick_access_services").insert({
           title: data.title,
           icon_name: data.icon_name,
           icon_color: data.icon_color,
@@ -173,7 +173,7 @@ const QuickAccessServicesAdmin = () => {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("quick_access_services").delete().eq("id", id);
+      const { error } = await adminDb.from("quick_access_services").delete().eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {

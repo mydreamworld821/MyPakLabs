@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,7 +38,7 @@ const FeaturedDoctors = () => {
 
   const fetchDoctors = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("doctors")
         .select(`
           id,
@@ -76,7 +76,7 @@ const FeaturedDoctors = () => {
         .map(d => d.city)
         .filter((city): city is string => !!city)
       )];
-      setCities(uniqueCities);
+      setCities(uniqueCities as string[]);
     } catch (error) {
       console.error("Error fetching doctors:", error);
       toast.error("Failed to load doctors");
@@ -147,7 +147,7 @@ const FeaturedDoctors = () => {
       }));
 
       for (const update of updates) {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("doctors")
           .update({
             is_featured: update.is_featured,

@@ -2,8 +2,9 @@ import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
+import { watchNewRows } from "@/lib/firestoreDb";
 import { playNotificationSound } from "@/utils/notificationSound";
 import {
   FileText,
@@ -44,17 +45,9 @@ const ModeratorLayout = ({ children }: ModeratorLayoutProps) => {
 
   // Real-time subscription for new prescriptions
   useEffect(() => {
-    const channel = supabase
-      .channel('moderator-prescriptions')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'prescriptions',
-        },
-        async (payload) => {
-          const { data: profile } = await supabase
+    const stop = watchNewRows('prescriptions', async (row) => {
+          const payload = { new: row };
+          const { data: profile } = await adminDb
             .from('profiles')
             .select('full_name')
             .eq('user_id', payload.new.user_id)
@@ -74,12 +67,10 @@ const ModeratorLayout = ({ children }: ModeratorLayoutProps) => {
           });
 
           setNewPrescriptionCount((prev) => prev + 1);
-        }
-      )
-      .subscribe();
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      stop();
     };
   }, [navigate]);
 

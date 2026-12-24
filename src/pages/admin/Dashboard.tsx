@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import InquiryTrendsChart from "@/components/admin/InquiryTrendsChart";
 import {
   Building2,
@@ -318,98 +318,98 @@ const AdminDashboard = () => {
         { data: recentAppointmentsData }
       ] = await Promise.all([
         // Labs
-        supabase.from("labs").select("*", { count: "exact", head: true }),
-        supabase.from("labs").select("*", { count: "exact", head: true }).eq("is_active", true),
-        supabase.from("labs").select("*", { count: "exact", head: true }).eq("is_featured", true),
-        supabase.from("labs").select("discount_percentage"),
+        adminDb.from("labs").select("*", { count: "exact", head: true }),
+        adminDb.from("labs").select("*", { count: "exact", head: true }).eq("is_active", true),
+        adminDb.from("labs").select("*", { count: "exact", head: true }).eq("is_featured", true),
+        adminDb.from("labs").select("discount_percentage"),
         
         // Tests
-        supabase.from("tests").select("*", { count: "exact", head: true }),
-        supabase.from("tests").select("*", { count: "exact", head: true }).eq("is_active", true),
-        supabase.from("tests").select("category"),
-        supabase.from("lab_tests").select("*", { count: "exact", head: true }),
+        adminDb.from("tests").select("*", { count: "exact", head: true }),
+        adminDb.from("tests").select("*", { count: "exact", head: true }).eq("is_active", true),
+        adminDb.from("tests").select("category"),
+        adminDb.from("lab_tests").select("*", { count: "exact", head: true }),
         
         // Orders
-        supabase.from("orders").select("*", { count: "exact", head: true }),
-        supabase.from("orders").select("*", { count: "exact", head: true }).eq("status", "pending"),
-        supabase.from("orders").select("*", { count: "exact", head: true }).eq("status", "confirmed"),
-        supabase.from("orders").select("*", { count: "exact", head: true }).eq("status", "completed"),
-        supabase.from("orders").select("*", { count: "exact", head: true }).eq("status", "cancelled"),
-        supabase.from("orders").select("*", { count: "exact", head: true }).eq("is_availed", true),
-        supabase.from("orders").select("*", { count: "exact", head: true }).gte("created_at", today),
+        adminDb.from("orders").select("*", { count: "exact", head: true }),
+        adminDb.from("orders").select("*", { count: "exact", head: true }).eq("status", "pending"),
+        adminDb.from("orders").select("*", { count: "exact", head: true }).eq("status", "confirmed"),
+        adminDb.from("orders").select("*", { count: "exact", head: true }).eq("status", "completed"),
+        adminDb.from("orders").select("*", { count: "exact", head: true }).eq("status", "cancelled"),
+        adminDb.from("orders").select("*", { count: "exact", head: true }).eq("is_availed", true),
+        adminDb.from("orders").select("*", { count: "exact", head: true }).gte("created_at", today),
         
         // Revenue calculations
-        supabase.from("orders").select("discounted_total, original_total"),
-        supabase.from("orders").select("discounted_total").gte("created_at", monthStart).lte("created_at", monthEnd),
+        adminDb.from("orders").select("discounted_total, original_total"),
+        adminDb.from("orders").select("discounted_total").gte("created_at", monthStart).lte("created_at", monthEnd),
         
         // Prescriptions
-        supabase.from("prescriptions").select("*", { count: "exact", head: true }),
-        supabase.from("prescriptions").select("*", { count: "exact", head: true }).eq("status", "pending_review"),
-        supabase.from("prescriptions").select("*", { count: "exact", head: true }).eq("status", "approved"),
-        supabase.from("prescriptions").select("*", { count: "exact", head: true }).eq("status", "rejected"),
+        adminDb.from("prescriptions").select("*", { count: "exact", head: true }),
+        adminDb.from("prescriptions").select("*", { count: "exact", head: true }).eq("status", "pending_review"),
+        adminDb.from("prescriptions").select("*", { count: "exact", head: true }).eq("status", "approved"),
+        adminDb.from("prescriptions").select("*", { count: "exact", head: true }).eq("status", "rejected"),
         
         // Users & Roles
-        supabase.from("profiles").select("*", { count: "exact", head: true }),
-        supabase.from("user_roles").select("*", { count: "exact", head: true }).eq("role", "admin"),
-        supabase.from("user_roles").select("*", { count: "exact", head: true }).eq("role", "moderator"),
-        supabase.from("user_roles").select("*", { count: "exact", head: true }).eq("role", "patient"),
+        adminDb.from("profiles").select("*", { count: "exact", head: true }),
+        adminDb.from("user_roles").select("*", { count: "exact", head: true }).eq("role", "admin"),
+        adminDb.from("user_roles").select("*", { count: "exact", head: true }).eq("role", "moderator"),
+        adminDb.from("user_roles").select("*", { count: "exact", head: true }).eq("role", "patient"),
         
         // Doctors
-        supabase.from("doctors").select("*", { count: "exact", head: true }),
-        supabase.from("doctors").select("*", { count: "exact", head: true }).eq("status", "approved"),
-        supabase.from("doctors").select("*", { count: "exact", head: true }).eq("status", "pending"),
-        supabase.from("doctors").select("*", { count: "exact", head: true }).eq("is_featured", true),
+        adminDb.from("doctors").select("*", { count: "exact", head: true }),
+        adminDb.from("doctors").select("*", { count: "exact", head: true }).eq("status", "approved"),
+        adminDb.from("doctors").select("*", { count: "exact", head: true }).eq("status", "pending"),
+        adminDb.from("doctors").select("*", { count: "exact", head: true }).eq("is_featured", true),
         
         // Specializations
-        supabase.from("doctor_specializations").select("*", { count: "exact", head: true }),
-        supabase.from("doctor_specializations").select("*", { count: "exact", head: true }).eq("is_active", true),
+        adminDb.from("doctor_specializations").select("*", { count: "exact", head: true }),
+        adminDb.from("doctor_specializations").select("*", { count: "exact", head: true }).eq("is_active", true),
         
         // Service Cards
-        supabase.from("service_cards").select("*", { count: "exact", head: true }),
-        supabase.from("service_cards").select("*", { count: "exact", head: true }).eq("is_active", true),
+        adminDb.from("service_cards").select("*", { count: "exact", head: true }),
+        adminDb.from("service_cards").select("*", { count: "exact", head: true }).eq("is_active", true),
         
         // Appointments
-        supabase.from("appointments").select("*", { count: "exact", head: true }),
-        supabase.from("appointments").select("*", { count: "exact", head: true }).eq("status", "pending"),
-        supabase.from("appointments").select("*", { count: "exact", head: true }).eq("status", "confirmed"),
+        adminDb.from("appointments").select("*", { count: "exact", head: true }),
+        adminDb.from("appointments").select("*", { count: "exact", head: true }).eq("status", "pending"),
+        adminDb.from("appointments").select("*", { count: "exact", head: true }).eq("status", "confirmed"),
         
         // Surgery Inquiries
-        supabase.from("surgery_inquiries").select("*", { count: "exact", head: true }),
-        supabase.from("surgery_inquiries").select("*", { count: "exact", head: true }).eq("status", "pending"),
+        adminDb.from("surgery_inquiries").select("*", { count: "exact", head: true }),
+        adminDb.from("surgery_inquiries").select("*", { count: "exact", head: true }).eq("status", "pending"),
         
         // Emergency Nursing
-        supabase.from("emergency_nursing_requests").select("*", { count: "exact", head: true }),
-        supabase.from("emergency_nursing_requests").select("*", { count: "exact", head: true }).eq("status", "live"),
+        adminDb.from("emergency_nursing_requests").select("*", { count: "exact", head: true }),
+        adminDb.from("emergency_nursing_requests").select("*", { count: "exact", head: true }).eq("status", "live"),
         
         // Nurse Bookings
-        supabase.from("nurse_bookings").select("*", { count: "exact", head: true }),
-        supabase.from("nurse_bookings").select("*", { count: "exact", head: true }).eq("status", "pending"),
+        adminDb.from("nurse_bookings").select("*", { count: "exact", head: true }),
+        adminDb.from("nurse_bookings").select("*", { count: "exact", head: true }).eq("status", "pending"),
         
         // Nurses
-        supabase.from("nurses").select("*", { count: "exact", head: true }),
-        supabase.from("nurses").select("*", { count: "exact", head: true }).eq("status", "approved"),
-        supabase.from("nurses").select("*", { count: "exact", head: true }).eq("status", "pending"),
+        adminDb.from("nurses").select("*", { count: "exact", head: true }),
+        adminDb.from("nurses").select("*", { count: "exact", head: true }).eq("status", "approved"),
+        adminDb.from("nurses").select("*", { count: "exact", head: true }).eq("status", "pending"),
         
         // Pharmacies
-        supabase.from("medical_stores").select("*", { count: "exact", head: true }),
-        supabase.from("medical_stores").select("*", { count: "exact", head: true }).eq("status", "approved"),
-        supabase.from("medical_stores").select("*", { count: "exact", head: true }).eq("status", "pending"),
+        adminDb.from("medical_stores").select("*", { count: "exact", head: true }),
+        adminDb.from("medical_stores").select("*", { count: "exact", head: true }).eq("status", "approved"),
+        adminDb.from("medical_stores").select("*", { count: "exact", head: true }).eq("status", "pending"),
         
         // Medicine Orders
-        supabase.from("medicine_orders").select("*", { count: "exact", head: true }),
-        supabase.from("medicine_orders").select("*", { count: "exact", head: true }).eq("status", "pending"),
+        adminDb.from("medicine_orders").select("*", { count: "exact", head: true }),
+        adminDb.from("medicine_orders").select("*", { count: "exact", head: true }).eq("status", "pending"),
         
         // Reviews & Partners
-        supabase.from("reviews").select("*", { count: "exact", head: true }).eq("status", "pending"),
-        supabase.from("partners").select("*", { count: "exact", head: true }).eq("is_approved", false),
+        adminDb.from("reviews").select("*", { count: "exact", head: true }).eq("status", "pending"),
+        adminDb.from("partners").select("*", { count: "exact", head: true }).eq("is_approved", false),
         
         // Recent data
-        supabase.from("orders").select("id, unique_id, status, discounted_total, created_at, labs(name)").order("created_at", { ascending: false }).limit(5),
-        supabase.from("prescriptions").select("id, unique_id, status, created_at").order("created_at", { ascending: false }).limit(5),
-        supabase.from("surgery_inquiries").select("id, name, surgery_name, status, created_at").order("created_at", { ascending: false }).limit(5),
-        supabase.from("emergency_nursing_requests").select("id, patient_name, city, urgency, status, created_at").order("created_at", { ascending: false }).limit(5),
-        supabase.from("nurse_bookings").select("id, patient_name, service_needed, status, created_at").order("created_at", { ascending: false }).limit(5),
-        supabase.from("appointments").select("id, appointment_date, appointment_time, consultation_type, status, fee, created_at, doctors:doctor_id(full_name)").order("created_at", { ascending: false }).limit(5)
+        adminDb.from("orders").select("id, unique_id, status, discounted_total, created_at, labs(name)").order("created_at", { ascending: false }).limit(5),
+        adminDb.from("prescriptions").select("id, unique_id, status, created_at").order("created_at", { ascending: false }).limit(5),
+        adminDb.from("surgery_inquiries").select("id, name, surgery_name, status, created_at").order("created_at", { ascending: false }).limit(5),
+        adminDb.from("emergency_nursing_requests").select("id, patient_name, city, urgency, status, created_at").order("created_at", { ascending: false }).limit(5),
+        adminDb.from("nurse_bookings").select("id, patient_name, service_needed, status, created_at").order("created_at", { ascending: false }).limit(5),
+        adminDb.from("appointments").select("id, appointment_date, appointment_time, consultation_type, status, fee, created_at, doctors:doctor_id(full_name)").order("created_at", { ascending: false }).limit(5)
       ]);
 
       // Calculate averages and totals

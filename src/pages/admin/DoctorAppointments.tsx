@@ -27,7 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import {
@@ -106,7 +106,7 @@ const AdminDoctorAppointments = () => {
 
   const fetchAppointments = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("appointments")
         .select(`
           *,
@@ -129,7 +129,7 @@ const AdminDoctorAppointments = () => {
       // Fetch patient profiles
       const appointmentsWithProfiles = await Promise.all(
         (data || []).map(async (apt) => {
-          const { data: profile } = await supabase
+          const { data: profile } = await adminDb
             .from("profiles")
             .select("full_name, phone")
             .eq("user_id", apt.patient_id)
@@ -180,7 +180,7 @@ const AdminDoctorAppointments = () => {
         updateData.cancelled_at = new Date().toISOString();
       }
 
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("appointments")
         .update(updateData)
         .eq("id", id);
@@ -190,7 +190,7 @@ const AdminDoctorAppointments = () => {
       // Send confirmation notification with PDF when status changes to confirmed
       if (newStatus === 'confirmed' && selectedAppointment) {
         const { sendAdminEmailNotification } = await import("@/utils/adminNotifications");
-        const { data: patientProfile } = await supabase
+        const { data: patientProfile } = await adminDb
           .from("profiles")
           .select("full_name, phone, age, gender, city")
           .eq("user_id", selectedAppointment.patient_id)

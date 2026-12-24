@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import {
   Dialog,
   DialogContent,
@@ -26,7 +26,7 @@ const ImportInstructions = () => {
   const { data: labs } = useQuery({
     queryKey: ["import-labs-list"],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("labs")
         .select("name")
         .order("name");
@@ -38,7 +38,7 @@ const ImportInstructions = () => {
   const { data: tests } = useQuery({
     queryKey: ["import-tests-list"],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("tests")
         .select("name, category")
         .order("name");

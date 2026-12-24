@@ -1,4 +1,4 @@
-import { doc, getDoc, runTransaction, writeBatch } from "firebase/firestore";
+import { deleteDoc, doc, getDoc, runTransaction, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { withDefaults } from "@/lib/firestoreDb";
 
@@ -85,6 +85,21 @@ const cancelWithSlot = async (kind: Kind, id: string, extra: Row = {}): Promise<
   } catch (error) {
     console.error(`Cancelling ${k.table} failed:`, error);
     return { error: new Error("The booking could not be cancelled. Please try again.") };
+  }
+};
+
+/** Frees the time held by a booking that was cancelled by staff or its provider. */
+export const releaseSlot = async (table: string, id: string) => {
+  const kind = (Object.keys(kinds) as Kind[]).find((key) => kinds[key].table === table);
+  if (!kind) return;
+  try {
+    const row = (await getDoc(doc(db, table, id))).data();
+    if (!row) return;
+    const lock = slotRef(kind, row);
+    const held = await getDoc(lock);
+    if (held.exists() && held.data()[kinds[kind].link] === id) await deleteDoc(lock);
+  } catch (error) {
+    console.error(`Releasing the time for ${table} ${id} failed:`, error);
   }
 };
 

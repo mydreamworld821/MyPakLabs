@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -56,7 +56,7 @@ const HomepageLayoutPage = () => {
 
   const fetchSections = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("homepage_sections")
         .select("*")
         .order("display_order", { ascending: true });
@@ -78,7 +78,7 @@ const HomepageLayoutPage = () => {
   const saveSection = async (section: HomepageSection) => {
     setSaving(true);
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("homepage_sections")
         .update({
           title: section.title,
@@ -137,7 +137,7 @@ const HomepageLayoutPage = () => {
   const addNewSection = async () => {
     try {
       const newOrder = sections.length > 0 ? Math.max(...sections.map(s => s.display_order)) + 1 : 1;
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("homepage_sections")
         .insert({
           section_key: `custom_section_${Date.now()}`,
@@ -166,7 +166,7 @@ const HomepageLayoutPage = () => {
     }
 
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("homepage_sections")
         .delete()
         .eq("id", id);

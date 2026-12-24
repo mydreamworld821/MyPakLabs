@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -84,7 +84,7 @@ const LabTests = () => {
   const { data: labTests, isLoading } = useQuery({
     queryKey: ["admin-lab-tests"],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("lab_tests")
         .select(`
           *,
@@ -102,7 +102,7 @@ const LabTests = () => {
   const { data: labs } = useQuery({
     queryKey: ["admin-labs-list"],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("labs")
         .select("id, name")
         .order("name");
@@ -116,7 +116,7 @@ const LabTests = () => {
   const { data: tests } = useQuery({
     queryKey: ["admin-tests-list"],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("tests")
         .select("id, name, category")
         .order("name");
@@ -129,7 +129,7 @@ const LabTests = () => {
   // Create mutation
   const createMutation = useMutation({
     mutationFn: async (data: typeof formData) => {
-      const { error } = await supabase.from("lab_tests").insert({
+      const { error } = await adminDb.from("lab_tests").insert({
         lab_id: data.lab_id,
         test_id: data.test_id,
         price: parseFloat(data.price),
@@ -151,7 +151,7 @@ const LabTests = () => {
   // Update mutation
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: typeof formData }) => {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("lab_tests")
         .update({
           lab_id: data.lab_id,
@@ -176,7 +176,7 @@ const LabTests = () => {
   // Delete mutation
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("lab_tests").delete().eq("id", id);
+      const { error } = await adminDb.from("lab_tests").delete().eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -191,7 +191,7 @@ const LabTests = () => {
   // Toggle availability mutation
   const toggleAvailabilityMutation = useMutation({
     mutationFn: async ({ id, is_available }: { id: string; is_available: boolean }) => {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("lab_tests")
         .update({ is_available })
         .eq("id", id);
@@ -420,7 +420,7 @@ const LabTests = () => {
           const isAvailable = row.is_available.toLowerCase() !== "false";
 
           // Upsert: check if exists, then update or insert
-          const { data: existing } = await supabase
+          const { data: existing } = await adminDb
             .from("lab_tests")
             .select("id")
             .eq("lab_id", labId)
@@ -428,7 +428,7 @@ const LabTests = () => {
             .maybeSingle();
 
           if (existing) {
-            const { error } = await supabase
+            const { error } = await adminDb
               .from("lab_tests")
               .update({
                 price,
@@ -444,7 +444,7 @@ const LabTests = () => {
               successCount++;
             }
           } else {
-            const { error } = await supabase.from("lab_tests").insert({
+            const { error } = await adminDb.from("lab_tests").insert({
               lab_id: labId,
               test_id: testId,
               price,

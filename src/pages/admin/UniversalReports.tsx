@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -45,19 +45,19 @@ const UniversalReports = () => {
     const fetchEntities = async () => {
       const opts: EntityOption[] = [];
       if (selectedCategories.includes("lab")) {
-        const { data } = await supabase.from("labs").select("id, name").order("name");
+        const { data } = await adminDb.from("labs").select("id, name").order("name");
         data?.forEach(l => opts.push({ id: l.id, name: l.name, type: "lab" }));
       }
       if (selectedCategories.includes("doctor")) {
-        const { data } = await supabase.from("doctors").select("id, full_name").eq("status", "approved").order("full_name");
+        const { data } = await adminDb.from("doctors").select("id, full_name").eq("status", "approved").order("full_name");
         data?.forEach(d => opts.push({ id: d.id, name: d.full_name, type: "doctor" }));
       }
       if (selectedCategories.includes("nurse")) {
-        const { data } = await supabase.from("nurses").select("id, full_name").eq("status", "approved").order("full_name");
+        const { data } = await adminDb.from("nurses").select("id, full_name").eq("status", "approved").order("full_name");
         data?.forEach(n => opts.push({ id: n.id, name: n.full_name, type: "nurse" }));
       }
       if (selectedCategories.includes("pharmacy")) {
-        const { data } = await supabase.from("medical_stores").select("id, name").eq("status", "approved").order("name");
+        const { data } = await adminDb.from("medical_stores").select("id, name").eq("status", "approved").order("name");
         data?.forEach(p => opts.push({ id: p.id, name: p.name, type: "pharmacy" }));
       }
       setEntityOptions(opts);
@@ -86,7 +86,7 @@ const UniversalReports = () => {
 
       // Lab orders
       if (selectedCategories.includes("lab")) {
-        let q = supabase.from("orders")
+        let q = adminDb.from("orders")
           .select("id, unique_id, user_id, lab_id, tests, original_total, discounted_total, discount_percentage, is_availed, availed_at, created_at, status")
           .gte("created_at", dateStart).lte("created_at", dateEnd)
           .order("created_at", { ascending: false });
@@ -96,12 +96,12 @@ const UniversalReports = () => {
         const { data } = await q;
         if (data) {
           const labIds = [...new Set(data.map(o => o.lab_id).filter(Boolean))];
-          const { data: labsData } = await supabase.from("labs").select("id, name").in("id", labIds.length ? labIds : ["_"]);
+          const { data: labsData } = await adminDb.from("labs").select("id, name").in("id", labIds.length ? labIds : ["_"]);
           const labMap: Record<string, string> = {};
           labsData?.forEach(l => labMap[l.id] = l.name);
 
           const userIds = [...new Set(data.map(o => o.user_id))];
-          const { data: profiles } = await supabase.from("profiles").select("user_id, full_name").in("user_id", userIds.length ? userIds : ["_"]);
+          const { data: profiles } = await adminDb.from("profiles").select("user_id, full_name").in("user_id", userIds.length ? userIds : ["_"]);
           const profileMap: Record<string, string> = {};
           profiles?.forEach(p => profileMap[p.user_id] = p.full_name || "Unknown");
 
@@ -137,7 +137,7 @@ const UniversalReports = () => {
 
       // Doctor appointments
       if (selectedCategories.includes("doctor")) {
-        let q = supabase.from("appointments")
+        let q = adminDb.from("appointments")
           .select("id, unique_id, patient_id, doctor_id, appointment_date, appointment_time, consultation_type, fee, status, created_at, completed_at, location_name")
           .gte("created_at", dateStart).lte("created_at", dateEnd)
           .order("created_at", { ascending: false });
@@ -147,12 +147,12 @@ const UniversalReports = () => {
         const { data } = await q;
         if (data) {
           const doctorIds = [...new Set(data.map(a => a.doctor_id))];
-          const { data: docs } = await supabase.from("doctors").select("id, full_name").in("id", doctorIds.length ? doctorIds : ["_"]);
+          const { data: docs } = await adminDb.from("doctors").select("id, full_name").in("id", doctorIds.length ? doctorIds : ["_"]);
           const docMap: Record<string, string> = {};
           docs?.forEach(d => docMap[d.id] = d.full_name);
 
           const patientIds = [...new Set(data.map(a => a.patient_id))];
-          const { data: profiles } = await supabase.from("profiles").select("user_id, full_name").in("user_id", patientIds.length ? patientIds : ["_"]);
+          const { data: profiles } = await adminDb.from("profiles").select("user_id, full_name").in("user_id", patientIds.length ? patientIds : ["_"]);
           const profileMap: Record<string, string> = {};
           profiles?.forEach(p => profileMap[p.user_id] = p.full_name || "Unknown");
 
@@ -175,7 +175,7 @@ const UniversalReports = () => {
 
       // Nurse bookings
       if (selectedCategories.includes("nurse")) {
-        let q = supabase.from("nurse_bookings")
+        let q = adminDb.from("nurse_bookings")
           .select("id, unique_id, nurse_id, patient_id, patient_name, service_needed, preferred_date, preferred_time, status, created_at, completed_at")
           .gte("created_at", dateStart).lte("created_at", dateEnd)
           .order("created_at", { ascending: false });
@@ -185,7 +185,7 @@ const UniversalReports = () => {
         const { data } = await q;
         if (data) {
           const nurseIds = [...new Set(data.map(n => n.nurse_id))];
-          const { data: nurses } = await supabase.from("nurses").select("id, full_name, per_visit_fee").in("id", nurseIds.length ? nurseIds : ["_"]);
+          const { data: nurses } = await adminDb.from("nurses").select("id, full_name, per_visit_fee").in("id", nurseIds.length ? nurseIds : ["_"]);
           const nurseMap: Record<string, { name: string; fee: number }> = {};
           nurses?.forEach(n => nurseMap[n.id] = { name: n.full_name, fee: n.per_visit_fee || 0 });
 
@@ -209,7 +209,7 @@ const UniversalReports = () => {
 
       // Pharmacy orders
       if (selectedCategories.includes("pharmacy")) {
-        let q = supabase.from("medicine_orders")
+        let q = adminDb.from("medicine_orders")
           .select("id, unique_id, user_id, store_id, medicines, estimated_price, final_price, status, created_at, pharmacy_confirmed_at")
           .gte("created_at", dateStart).lte("created_at", dateEnd)
           .order("created_at", { ascending: false });
@@ -219,12 +219,12 @@ const UniversalReports = () => {
         const { data } = await q;
         if (data) {
           const storeIds = [...new Set(data.map(o => o.store_id).filter(Boolean))];
-          const { data: stores } = await supabase.from("medical_stores").select("id, name").in("id", storeIds.length ? storeIds : ["_"]);
+          const { data: stores } = await adminDb.from("medical_stores").select("id, name").in("id", storeIds.length ? storeIds : ["_"]);
           const storeMap: Record<string, string> = {};
           stores?.forEach(s => storeMap[s.id] = s.name);
 
           const userIds = [...new Set(data.map(o => o.user_id))];
-          const { data: profiles } = await supabase.from("profiles").select("user_id, full_name").in("user_id", userIds.length ? userIds : ["_"]);
+          const { data: profiles } = await adminDb.from("profiles").select("user_id, full_name").in("user_id", userIds.length ? userIds : ["_"]);
           const profileMap: Record<string, string> = {};
           profiles?.forEach(p => profileMap[p.user_id] = p.full_name || "Unknown");
 

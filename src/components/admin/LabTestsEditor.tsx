@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { 
   Edit3, 
@@ -61,7 +61,7 @@ const LabTestsEditor = ({ labId, labName, onSuccess }: LabTestsEditorProps) => {
   const fetchLabTests = useCallback(async () => {
     setIsLoading(true);
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("lab_tests")
         .select(`
           id,
@@ -151,7 +151,7 @@ const LabTestsEditor = ({ labId, labName, onSuccess }: LabTestsEditorProps) => {
 
     try {
       for (const test of dirtyTests) {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("lab_tests")
           .update({
             price: test.price,
@@ -190,7 +190,7 @@ const LabTestsEditor = ({ labId, labName, onSuccess }: LabTestsEditorProps) => {
 
     setIsSaving(true);
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("lab_tests")
         .delete()
         .in("id", Array.from(selectedTests));

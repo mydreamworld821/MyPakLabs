@@ -26,7 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import {
@@ -113,7 +113,7 @@ const AdminMedicineOrders = () => {
 
   const fetchOrders = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("medicine_orders")
         .select(`
           *,
@@ -181,7 +181,7 @@ const AdminMedicineOrders = () => {
         updateData.cancelled_at = new Date().toISOString();
       }
 
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("medicine_orders")
         .update(updateData)
         .eq("id", id);

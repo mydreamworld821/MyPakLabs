@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -55,7 +55,7 @@ const AdminReviews = () => {
   const { data: reviews, isLoading } = useQuery({
     queryKey: ['admin-reviews', statusFilter, entityFilter],
     queryFn: async () => {
-      let query = supabase
+      let query = adminDb
         .from('reviews')
         .select('*')
         .order('created_at', { ascending: false });
@@ -72,7 +72,7 @@ const AdminReviews = () => {
 
       // Fetch profiles for each review
       const userIds = [...new Set(reviewsData.map(r => r.user_id))];
-      const { data: profilesData } = await supabase
+      const { data: profilesData } = await adminDb
         .from('profiles')
         .select('user_id, full_name')
         .in('user_id', userIds);
@@ -89,7 +89,7 @@ const AdminReviews = () => {
 
   const updateReview = useMutation({
     mutationFn: async ({ id, status, notes }: { id: string; status: ReviewStatus; notes?: string }) => {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from('reviews')
         .update({
           status,

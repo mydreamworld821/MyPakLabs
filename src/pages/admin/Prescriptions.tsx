@@ -28,7 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { Search, FileText, Loader2, Eye, Check, X, FlaskConical } from "lucide-react";
 import { format } from "date-fns";
@@ -111,7 +111,7 @@ const AdminPrescriptions = () => {
   const fetchPrescriptions = async () => {
     try {
       // Fetch prescriptions with labs including discount_percentage
-      const { data: prescriptionsData, error: prescriptionsError } = await supabase
+      const { data: prescriptionsData, error: prescriptionsError } = await adminDb
         .from("prescriptions")
         .select(`
           *,
@@ -128,7 +128,7 @@ const AdminPrescriptions = () => {
       const userIds = [...new Set((prescriptionsData || []).map(p => p.user_id))];
       
       // Fetch profiles separately
-      const { data: profilesData } = await supabase
+      const { data: profilesData } = await adminDb
         .from("profiles")
         .select("user_id, full_name, phone, city")
         .in("user_id", userIds);
@@ -158,7 +158,7 @@ const AdminPrescriptions = () => {
 
   const fetchTests = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("tests")
         .select("id, name, category, sample_type")
         .eq("is_active", true)
@@ -174,7 +174,7 @@ const AdminPrescriptions = () => {
   const fetchLabTestPrices = async (labId: string) => {
     setIsLoadingPrices(true);
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("lab_tests")
         .select("test_id, price, discounted_price, is_available")
         .eq("lab_id", labId);
@@ -254,7 +254,7 @@ const AdminPrescriptions = () => {
         updateData.unique_id = uniqueId;
       }
 
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("prescriptions")
         .update(updateData)
         .eq("id", selectedPrescription.id);

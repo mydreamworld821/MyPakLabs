@@ -7,3 +7,9 @@ verify_jwt = false
 verify_jwt = false
 [functions.send-admin-notification]
 verify_jwt = false
+
+[functions.admin-data]
+verify_jwt = false
+
+[functions.admin-users]
+verify_jwt = false

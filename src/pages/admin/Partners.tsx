@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,7 +60,7 @@ const AdminPartners = () => {
   const { data: partners, isLoading } = useQuery({
     queryKey: ["admin-partners"],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("partners")
         .select("*")
         .order("display_order", { ascending: true });
@@ -72,7 +72,7 @@ const AdminPartners = () => {
 
   const updatePartner = useMutation({
     mutationFn: async ({ id, updates }: { id: string; updates: Partial<Partner> }) => {
-      const { error } = await supabase.from("partners").update(updates).eq("id", id);
+      const { error } = await adminDb.from("partners").update(updates).eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -86,7 +86,7 @@ const AdminPartners = () => {
 
   const deletePartner = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("partners").delete().eq("id", id);
+      const { error } = await adminDb.from("partners").delete().eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {

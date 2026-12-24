@@ -15,6 +15,13 @@
       "when": 1798071069146,
       "tag": "0001_security_hardening_selected_findings",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798073756564,
+      "tag": "0002_add_nurse_earnings_verified",
+      "breakpoints": true
     }
   ]
 }

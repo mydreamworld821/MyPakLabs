@@ -12,6 +12,8 @@ export interface Caller {
   uid: string;
   email: string | null;
   isStaff: boolean;
+  isAdmin: boolean;
+  isModerator: boolean;
   /** The verified Firebase ID token, used to read the caller's own Firebase records. */
   token: string;
 }
@@ -38,7 +40,9 @@ export async function authenticate(req: Request): Promise<Caller | null> {
     const email = typeof payload.email === "string" && payload.email_verified === true
       ? payload.email.toLowerCase()
       : null;
-    return { uid: payload.sub, email, isStaff: payload.admin === true || payload.moderator === true, token };
+    const isAdmin = payload.admin === true;
+    const isModerator = payload.moderator === true;
+    return { uid: payload.sub, email, isStaff: isAdmin || isModerator, isAdmin, isModerator, token };
   } catch {
     return null;
   }

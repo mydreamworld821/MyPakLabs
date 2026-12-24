@@ -23,7 +23,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Slider } from "@/components/ui/slider";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, ImageIcon, Move } from "lucide-react";
 import ImageUpload from "@/components/admin/ImageUpload";
@@ -69,7 +69,7 @@ const AdminSurgeries = () => {
 
   const fetchSurgeries = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("surgeries")
         .select("*")
         .order("display_order", { ascending: true });
@@ -102,7 +102,7 @@ const AdminSurgeries = () => {
       };
 
       if (editingSurgery) {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("surgeries")
           .update(surgeryData)
           .eq("id", editingSurgery.id);
@@ -110,7 +110,7 @@ const AdminSurgeries = () => {
         if (error) throw error;
         toast.success("Surgery updated successfully");
       } else {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("surgeries")
           .insert([surgeryData]);
 
@@ -148,7 +148,7 @@ const AdminSurgeries = () => {
     if (!confirm("Are you sure you want to delete this surgery?")) return;
 
     try {
-      const { error } = await supabase.from("surgeries").delete().eq("id", id);
+      const { error } = await adminDb.from("surgeries").delete().eq("id", id);
 
       if (error) throw error;
       toast.success("Surgery deleted successfully");

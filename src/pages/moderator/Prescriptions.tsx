@@ -27,7 +27,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { Search, FileText, Loader2, Eye, Check, X, FlaskConical } from "lucide-react";
 import { format } from "date-fns";
@@ -109,7 +109,7 @@ const ModeratorPrescriptions = () => {
 
   const fetchPrescriptions = async () => {
     try {
-      const { data: prescriptionsData, error: prescriptionsError } = await supabase
+      const { data: prescriptionsData, error: prescriptionsError } = await adminDb
         .from("prescriptions")
         .select(`
           *,
@@ -124,7 +124,7 @@ const ModeratorPrescriptions = () => {
 
       const userIds = [...new Set((prescriptionsData || []).map(p => p.user_id))];
       
-      const { data: profilesData } = await supabase
+      const { data: profilesData } = await adminDb
         .from("profiles")
         .select("user_id, full_name, phone, city")
         .in("user_id", userIds);
@@ -152,7 +152,7 @@ const ModeratorPrescriptions = () => {
 
   const fetchTests = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("tests")
         .select("id, name, category, sample_type")
         .eq("is_active", true)
@@ -168,7 +168,7 @@ const ModeratorPrescriptions = () => {
   const fetchLabTestPrices = async (labId: string) => {
     setIsLoadingPrices(true);
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("lab_tests")
         .select("test_id, price, discounted_price, is_available")
         .eq("lab_id", labId);
@@ -245,7 +245,7 @@ const ModeratorPrescriptions = () => {
         updateData.unique_id = await generateLabId();
       }
 
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("prescriptions")
         .update(updateData)
         .eq("id", selectedPrescription.id);

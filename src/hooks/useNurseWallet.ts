@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 
@@ -194,7 +195,7 @@ export const useAdminNurseCommissions = () => {
     queryKey: ['admin-nurse-wallets'],
     queryFn: async () => {
       // First get all wallets
-      const { data: wallets, error: walletsError } = await supabase
+      const { data: wallets, error: walletsError } = await adminDb
         .from('nurse_wallets')
         .select('*')
         .order('pending_commission', { ascending: false });
@@ -202,7 +203,7 @@ export const useAdminNurseCommissions = () => {
       
       // Get nurse details for each wallet
       const nurseIds = wallets?.map(w => w.nurse_id) || [];
-      const { data: nurses, error: nursesError } = await supabase
+      const { data: nurses, error: nursesError } = await adminDb
         .from('nurses')
         .select('id, full_name, photo_url, phone, email, city')
         .in('id', nurseIds);
@@ -222,7 +223,7 @@ export const useAdminNurseCommissions = () => {
     queryKey: ['admin-pending-payments'],
     queryFn: async () => {
       // First get all payments
-      const { data: payments, error: paymentsError } = await supabase
+      const { data: payments, error: paymentsError } = await adminDb
         .from('nurse_commission_payments')
         .select('*')
         .order('created_at', { ascending: false });
@@ -230,7 +231,7 @@ export const useAdminNurseCommissions = () => {
       
       // Get nurse details for each payment
       const nurseIds = payments?.map(p => p.nurse_id) || [];
-      const { data: nurses, error: nursesError } = await supabase
+      const { data: nurses, error: nursesError } = await adminDb
         .from('nurses')
         .select('id, full_name, photo_url, phone')
         .in('id', nurseIds);
@@ -249,7 +250,7 @@ export const useAdminNurseCommissions = () => {
   const { data: settings } = useQuery({
     queryKey: ['commission-settings'],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from('commission_settings')
         .select('*')
         .eq('is_active', true)
@@ -262,7 +263,7 @@ export const useAdminNurseCommissions = () => {
   // Update commission settings
   const updateSettings = useMutation({
     mutationFn: async (newSettings: Partial<CommissionSettings>) => {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from('commission_settings')
         .update(newSettings)
         .eq('is_active', true);
@@ -291,7 +292,7 @@ export const useAdminNurseCommissions = () => {
       userId: string;
     }) => {
       // Get payment details
-      const { data: payment, error: fetchError } = await supabase
+      const { data: payment, error: fetchError } = await adminDb
         .from('nurse_commission_payments')
         .select('*')
         .eq('id', paymentId)
@@ -300,7 +301,7 @@ export const useAdminNurseCommissions = () => {
       if (fetchError) throw fetchError;
 
       // Update payment status
-      const { error: updateError } = await supabase
+      const { error: updateError } = await adminDb
         .from('nurse_commission_payments')
         .update({
           status,
@@ -315,14 +316,14 @@ export const useAdminNurseCommissions = () => {
       // If approved, update wallet
       if (status === 'approved') {
         // Get current wallet values
-        const { data: walletData } = await supabase
+        const { data: walletData } = await adminDb
           .from('nurse_wallets')
           .select('pending_commission, total_commission_paid')
           .eq('id', payment.wallet_id)
           .single();
 
         if (walletData) {
-          const { error: walletError } = await supabase
+          const { error: walletError } = await adminDb
             .from('nurse_wallets')
             .update({
               pending_commission: Math.max(0, (walletData.pending_commission || 0) - payment.amount),
@@ -358,7 +359,7 @@ export const useAdminNurseCommissions = () => {
       suspend: boolean;
       reason?: string;
     }) => {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from('nurse_wallets')
         .update({
           is_suspended: suspend,

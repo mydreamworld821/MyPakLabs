@@ -4,7 +4,7 @@ import ModeratorLayout from "@/components/moderator/ModeratorLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { format } from "date-fns";
 import {
   FileText,
@@ -39,7 +39,7 @@ const ModeratorDashboard = () => {
   const fetchDashboardData = async () => {
     try {
       // Fetch prescription stats
-      const { data: prescriptions } = await supabase
+      const { data: prescriptions } = await adminDb
         .from("prescriptions")
         .select("id, status, created_at");
 
@@ -48,7 +48,7 @@ const ModeratorDashboard = () => {
       const rejectedPrescriptions = prescriptions?.filter(p => p.status === "rejected").length || 0;
 
       // Fetch doctor appointment stats
-      const { data: appointments } = await supabase
+      const { data: appointments } = await adminDb
         .from("appointments")
         .select("id, status, created_at");
 
@@ -56,7 +56,7 @@ const ModeratorDashboard = () => {
       const confirmedDoctorAppointments = appointments?.filter(a => a.status === "confirmed").length || 0;
 
       // Fetch nurse booking stats
-      const { data: nurseBookings } = await supabase
+      const { data: nurseBookings } = await adminDb
         .from("nurse_bookings")
         .select("id, status, created_at");
 
@@ -74,7 +74,7 @@ const ModeratorDashboard = () => {
       });
 
       // Fetch recent prescriptions
-      const { data: recentPres } = await supabase
+      const { data: recentPres } = await adminDb
         .from("prescriptions")
         .select("id, status, created_at, unique_id")
         .order("created_at", { ascending: false })
@@ -82,7 +82,7 @@ const ModeratorDashboard = () => {
       setRecentPrescriptions(recentPres || []);
 
       // Fetch recent appointments
-      const { data: recentAppts } = await supabase
+      const { data: recentAppts } = await adminDb
         .from("appointments")
         .select(`
           id, status, appointment_date, appointment_time, created_at,
@@ -93,7 +93,7 @@ const ModeratorDashboard = () => {
       setRecentAppointments(recentAppts || []);
 
       // Fetch recent nurse bookings
-      const { data: recentNurse } = await supabase
+      const { data: recentNurse } = await adminDb
         .from("nurse_bookings")
         .select(`
           id, status, preferred_date, preferred_time, patient_name, created_at,

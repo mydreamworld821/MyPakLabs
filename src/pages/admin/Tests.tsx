@@ -22,7 +22,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Search, TestTube, Loader2 } from "lucide-react";
 
@@ -62,7 +62,7 @@ const AdminTests = () => {
 
   const fetchTests = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("tests")
         .select("*")
         .order("created_at", { ascending: false });
@@ -124,7 +124,7 @@ const AdminTests = () => {
       };
 
       if (editingTest) {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("tests")
           .update(testData)
           .eq("id", editingTest.id);
@@ -132,7 +132,7 @@ const AdminTests = () => {
         if (error) throw error;
         toast.success("Test updated successfully");
       } else {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("tests")
           .insert(testData);
 
@@ -154,7 +154,7 @@ const AdminTests = () => {
     if (!confirm("Are you sure you want to delete this test?")) return;
 
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("tests")
         .delete()
         .eq("id", id);

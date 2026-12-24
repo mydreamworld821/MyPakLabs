@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -92,7 +92,7 @@ const AdminHealthPackages = () => {
     setLoading(true);
     try {
       // Fetch labs
-      const { data: labsData } = await supabase
+      const { data: labsData } = await adminDb
         .from("labs")
         .select("id, name, logo_url")
         .eq("is_active", true)
@@ -101,7 +101,7 @@ const AdminHealthPackages = () => {
       setLabs(labsData || []);
 
       // Fetch packages with lab info
-      const { data: packagesData, error } = await supabase
+      const { data: packagesData, error } = await adminDb
         .from("health_packages")
         .select(`
           id,
@@ -227,14 +227,14 @@ const AdminHealthPackages = () => {
       };
 
       if (editingPackage) {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("health_packages")
           .update(packageData)
           .eq("id", editingPackage.id);
 
         if (error) throw error;
       } else {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("health_packages")
           .insert([packageData]);
 
@@ -256,7 +256,7 @@ const AdminHealthPackages = () => {
     if (!confirm("Are you sure you want to delete this package?")) return;
 
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("health_packages")
         .delete()
         .eq("id", id);
@@ -272,7 +272,7 @@ const AdminHealthPackages = () => {
 
   const handleToggleFeatured = async (pkg: HealthPackage) => {
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("health_packages")
         .update({ is_featured: !pkg.is_featured })
         .eq("id", pkg.id);

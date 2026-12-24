@@ -3,7 +3,8 @@ import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
+import { watchNewRows } from "@/lib/firestoreDb";
 import { toast } from "sonner";
 import { playNotificationSound } from "@/utils/notificationSound";
 import {
@@ -131,18 +132,10 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
 
   // Real-time subscription for new prescriptions
   useEffect(() => {
-    const channel = supabase
-      .channel('admin-prescriptions')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'prescriptions',
-        },
-        async (payload) => {
+    const stop = watchNewRows('prescriptions', async (row) => {
+          const payload = { new: row };
           // Fetch patient info for the notification
-          const { data: profile } = await supabase
+          const { data: profile } = await adminDb
             .from('profiles')
             .select('full_name')
             .eq('user_id', payload.new.user_id)
@@ -166,35 +159,25 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
           });
 
           setNewPrescriptionCount((prev) => prev + 1);
-        }
-      )
-      .subscribe();
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      stop();
     };
   }, [navigate]);
 
   // Real-time subscription for new orders
   useEffect(() => {
-    const channel = supabase
-      .channel('admin-orders')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'orders',
-        },
-        async (payload) => {
+    const stop = watchNewRows('orders', async (row) => {
+          const payload = { new: row };
           // Fetch patient info and lab name for the notification
           const [profileResult, labResult] = await Promise.all([
-            supabase
+            adminDb
               .from('profiles')
               .select('full_name')
               .eq('user_id', payload.new.user_id)
               .maybeSingle(),
-            supabase
+            adminDb
               .from('labs')
               .select('name')
               .eq('id', payload.new.lab_id)
@@ -220,12 +203,10 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
           });
 
           setNewOrderCount((prev) => prev + 1);
-        }
-      )
-      .subscribe();
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      stop();
     };
   }, [navigate]);
 
@@ -233,15 +214,15 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
   useEffect(() => {
     const fetchPendingCounts = async () => {
       const [reviewsResult, partnersResult, commissionsResult] = await Promise.all([
-        supabase
+        adminDb
           .from('reviews')
           .select('*', { count: 'exact', head: true })
           .eq('status', 'pending'),
-        supabase
+        adminDb
           .from('partners')
           .select('*', { count: 'exact', head: true })
           .eq('is_approved', false),
-        supabase
+        adminDb
           .from('nurse_commission_payments')
           .select('*', { count: 'exact', head: true })
           .eq('status', 'pending')
@@ -253,90 +234,42 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
     };
 
     fetchPendingCounts();
-
-    // Subscribe to realtime changes for reviews
-    const reviewsChannel = supabase
-      .channel('admin-reviews-count')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'reviews' },
-        () => fetchPendingCounts()
-      )
-      .subscribe();
-
-    // Subscribe to realtime changes for partners
-    const partnersChannel = supabase
-      .channel('admin-partners-count')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'partners' },
-        () => fetchPendingCounts()
-      )
-      .subscribe();
-
-    // Subscribe to realtime changes for commission payments
-    const commissionsChannel = supabase
-      .channel('admin-commissions-count')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'nurse_commission_payments' },
-        () => fetchPendingCounts()
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(reviewsChannel);
-      supabase.removeChannel(partnersChannel);
-      supabase.removeChannel(commissionsChannel);
-    };
+    // These lists live in Lovable Cloud, which no longer pushes live changes to the panel.
+    const timer = setInterval(fetchPendingCounts, 60000);
+    return () => clearInterval(timer);
   }, []);
 
-  // Real-time subscription for new commission payments
+  // New nurse commission payments, checked every minute
   useEffect(() => {
-    const channel = supabase
-      .channel('admin-commission-payments')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'nurse_commission_payments',
-        },
-        async (payload) => {
-          // Fetch nurse info for the notification
-          const { data: nurse } = await supabase
-            .from('nurses')
-            .select('full_name')
-            .eq('id', payload.new.nurse_id)
-            .maybeSingle();
-
-          const nurseName = nurse?.full_name || 'A nurse';
-          const amount = payload.new.amount || 0;
-          
-          // Play notification sound
-          playNotificationSound();
-          
-          // Send email notification
-          sendEmailNotification('commission_payment', nurseName, undefined, undefined, {
-            nurseName,
-            amount,
-          });
-          
-          toast.info(`New Commission Payment Submitted`, {
-            description: `${nurseName} submitted a payment of Rs. ${amount.toLocaleString()} for review.`,
-            action: {
-              label: 'Review',
-              onClick: () => navigate('/admin/nurse-commissions'),
-            },
-            duration: 10000,
-          });
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
+    const seen = new Set<string>();
+    let first = true;
+    const check = async () => {
+      const { data } = await adminDb
+        .from('nurse_commission_payments')
+        .select('id, amount, nurse_id, nurses(full_name)')
+        .eq('status', 'pending');
+      for (const payment of data || []) {
+        if (seen.has(payment.id)) continue;
+        seen.add(payment.id);
+        if (first) continue;
+        const nurseName = payment.nurses?.full_name || 'A nurse';
+        const amount = payment.amount || 0;
+        playNotificationSound();
+        sendEmailNotification('commission_payment', nurseName, undefined, undefined, { nurseName, amount });
+        toast.info(`New Commission Payment Submitted`, {
+          description: `${nurseName} submitted a payment of Rs. ${amount.toLocaleString()} for review.`,
+          action: {
+            label: 'Review',
+            onClick: () => navigate('/admin/nurse-commissions'),
+          },
+          duration: 10000,
+        });
+      }
+      first = false;
     };
+    check();
+    const timer = setInterval(check, 60000);
+    return () => clearInterval(timer);
   }, [navigate]);
 
   // Reset notification counts when visiting respective pages

@@ -1,3 +1,4 @@
+import { fileUrl } from "@/lib/firebaseFiles";
 import { useState, useEffect } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
@@ -26,7 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { 
   Search, 
@@ -82,7 +83,7 @@ const AdminNurses = () => {
   const fetchNurses = async () => {
     setLoading(true);
     try {
-      let query = supabase
+      let query = adminDb
         .from("nurses")
         .select("*")
         .order("created_at", { ascending: false });
@@ -113,7 +114,7 @@ const AdminNurses = () => {
 
     setUpdating(true);
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("nurses")
         .update({
           status,
@@ -137,7 +138,7 @@ const AdminNurses = () => {
 
   const handleToggleFeatured = async (nurse: Nurse) => {
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("nurses")
         .update({ is_featured: !nurse.is_featured })
         .eq("id", nurse.id);
@@ -152,10 +153,8 @@ const AdminNurses = () => {
 
   const getSignedUrl = async (path: string) => {
     if (!path) return null;
-    const { data } = await supabase.storage
-      .from("nurse-documents")
-      .createSignedUrl(path, 3600);
-    return data?.signedUrl;
+    if (path.startsWith("http")) return path;
+    return fileUrl(`nurse-documents/${path}`).catch(() => null);
   };
 
   const handleViewDocument = async (path: string | null, label: string) => {

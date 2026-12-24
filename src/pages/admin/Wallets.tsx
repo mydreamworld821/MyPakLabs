@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Wallet, Settings, Plus, Minus, Loader2, Users, Coins, History, Search, ArrowUpCircle, ArrowDownCircle, Eye } from "lucide-react";
 import { toast } from "sonner";
@@ -64,7 +64,7 @@ const Wallets = () => {
     queryKey: ["admin-wallets-full"],
     queryFn: async () => {
       // First get all wallets
-      const { data: walletsData, error: walletsError } = await supabase
+      const { data: walletsData, error: walletsError } = await adminDb
         .from("wallets")
         .select("*")
         .order("total_credits", { ascending: false });
@@ -74,7 +74,7 @@ const Wallets = () => {
       // Then get profiles for each wallet
       const walletsWithProfiles: WalletWithProfile[] = await Promise.all(
         (walletsData || []).map(async (wallet) => {
-          const { data: profile } = await supabase
+          const { data: profile } = await adminDb
             .from("profiles")
             .select("full_name, phone, city")
             .eq("user_id", wallet.user_id)
@@ -97,7 +97,7 @@ const Wallets = () => {
   const { data: settings } = useQuery({
     queryKey: ["wallet-settings"],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("wallet_settings")
         .select("*")
         .single();
@@ -110,7 +110,7 @@ const Wallets = () => {
   // Update settings mutation
   const updateSettings = useMutation({
     mutationFn: async (updates: Partial<WalletSettings>) => {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("wallet_settings")
         .update(updates)
         .eq("id", settings?.id);
@@ -129,7 +129,7 @@ const Wallets = () => {
   // Admin add credits
   const adminAddCredits = useMutation({
     mutationFn: async ({ userId, credits, description }: { userId: string; credits: number; description?: string }) => {
-      const { error } = await supabase.rpc("add_wallet_credits", {
+      const { error } = await adminDb.rpc("add_wallet_credits", {
         p_user_id: userId,
         p_credits: credits,
         p_service_type: "admin_adjustment",
@@ -150,7 +150,7 @@ const Wallets = () => {
   // Admin deduct credits
   const adminDeductCredits = useMutation({
     mutationFn: async ({ userId, credits, description }: { userId: string; credits: number; description?: string }) => {
-      const { data, error } = await supabase.rpc("deduct_wallet_credits", {
+      const { data, error } = await adminDb.rpc("deduct_wallet_credits", {
         p_user_id: userId,
         p_credits: credits,
         p_service_type: "admin_adjustment",
@@ -173,7 +173,7 @@ const Wallets = () => {
   const fetchUserTransactions = async (userId: string) => {
     setIsLoadingTransactions(true);
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("wallet_transactions")
         .select("*")
         .eq("user_id", userId)

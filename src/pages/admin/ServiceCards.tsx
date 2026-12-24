@@ -1,6 +1,7 @@
+import { uploadPublicFile } from "@/lib/firebaseFiles";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -101,7 +102,7 @@ const ServiceCards = () => {
   const { data: serviceCards, isLoading } = useQuery({
     queryKey: ["admin-service-cards"],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("service_cards")
         .select("*")
         .order("display_order", { ascending: true });
@@ -115,21 +116,13 @@ const ServiceCards = () => {
     const fileName = `${Date.now()}.${fileExt}`;
     const filePath = `cards/${fileName}`;
 
-    const { error: uploadError } = await supabase.storage
-      .from("service-images")
-      .upload(filePath, file);
-
-    if (uploadError) {
+    try {
+      return await uploadPublicFile("service-images", filePath, file);
+    } catch (uploadError) {
       console.error("Upload error:", uploadError);
       toast.error("Failed to upload image");
       return null;
     }
-
-    const { data } = supabase.storage
-      .from("service-images")
-      .getPublicUrl(filePath);
-
-    return data.publicUrl;
   };
 
   const saveMutation = useMutation({
@@ -164,13 +157,13 @@ const ServiceCards = () => {
       };
 
       if (data.id) {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("service_cards")
           .update(payload)
           .eq("id", data.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("service_cards").insert(payload);
+        const { error } = await adminDb.from("service_cards").insert(payload);
         if (error) throw error;
       }
     },
@@ -187,7 +180,7 @@ const ServiceCards = () => {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("service_cards")
         .delete()
         .eq("id", id);
@@ -209,7 +202,7 @@ const ServiceCards = () => {
     setIsApplyingGlobal(true);
     try {
       const updates = serviceCards.map(card => 
-        supabase
+        adminDb
           .from("service_cards")
           .update({ card_height: globalHeight })
           .eq("id", card.id)

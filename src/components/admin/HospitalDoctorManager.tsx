@@ -18,7 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { UserPlus, X, Loader2, User, Star, Search } from "lucide-react";
 
@@ -69,7 +69,7 @@ const HospitalDoctorManager = ({ hospitalId, hospitalName, departments }: Hospit
   const fetchHospitalDoctors = async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("hospital_doctors")
         .select(`
           id,
@@ -99,7 +99,7 @@ const HospitalDoctorManager = ({ hospitalId, hospitalName, departments }: Hospit
 
   const fetchAllDoctors = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("doctors")
         .select("id, full_name, photo_url, qualification, specialization_id")
         .eq("status", "approved")
@@ -126,7 +126,7 @@ const HospitalDoctorManager = ({ hospitalId, hospitalName, departments }: Hospit
 
     setSaving(true);
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("hospital_doctors")
         .insert({
           hospital_id: hospitalId,
@@ -153,7 +153,7 @@ const HospitalDoctorManager = ({ hospitalId, hospitalName, departments }: Hospit
     if (!confirm("Remove this doctor from the hospital?")) return;
 
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("hospital_doctors")
         .delete()
         .eq("id", id);
@@ -170,7 +170,7 @@ const HospitalDoctorManager = ({ hospitalId, hospitalName, departments }: Hospit
 
   const togglePrimary = async (id: string, currentValue: boolean) => {
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("hospital_doctors")
         .update({ is_primary: !currentValue })
         .eq("id", id);

@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 
 export interface LegalPageSection {
@@ -69,7 +70,7 @@ export const useAdminLegalPages = () => {
   const { data: pages = [], isLoading } = useQuery({
     queryKey: ['admin-legal-pages'],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from('legal_pages')
         .select('*')
         .order('display_order', { ascending: true });
@@ -81,7 +82,7 @@ export const useAdminLegalPages = () => {
 
   const createPage = useMutation({
     mutationFn: async (page: Partial<LegalPage>) => {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from('legal_pages')
         .insert(page as any);
       if (error) throw error;
@@ -98,7 +99,7 @@ export const useAdminLegalPages = () => {
 
   const updatePage = useMutation({
     mutationFn: async ({ id, ...updates }: Partial<LegalPage> & { id: string }) => {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from('legal_pages')
         .update(updates as any)
         .eq('id', id);
@@ -116,7 +117,7 @@ export const useAdminLegalPages = () => {
 
   const deletePage = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from('legal_pages')
         .delete()
         .eq('id', id);

@@ -19,7 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { 
   Search, 
@@ -85,7 +85,7 @@ const AdminMedicalStores = () => {
   const fetchStores = async () => {
     setLoading(true);
     try {
-      let query = supabase
+      let query = adminDb
         .from("medical_stores")
         .select("*")
         .order("created_at", { ascending: false });
@@ -125,7 +125,7 @@ const AdminMedicalStores = () => {
 
       // If approving, also assign pharmacy role to the user
       if (status === "approved" && selectedStore.user_id) {
-        const { error: roleError } = await supabase
+        const { error: roleError } = await adminDb
           .from("user_roles")
           .upsert({
             user_id: selectedStore.user_id,
@@ -135,7 +135,7 @@ const AdminMedicalStores = () => {
         if (roleError) console.error("Failed to assign pharmacy role:", roleError);
       }
 
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("medical_stores")
         .update(updateData)
         .eq("id", selectedStore.id);
@@ -154,7 +154,7 @@ const AdminMedicalStores = () => {
 
   const handleToggleFeatured = async (store: MedicalStore) => {
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("medical_stores")
         .update({ is_featured: !store.is_featured })
         .eq("id", store.id);
@@ -169,7 +169,7 @@ const AdminMedicalStores = () => {
 
   const handleToggleActive = async (store: MedicalStore) => {
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("medical_stores")
         .update({ is_active: !store.is_active })
         .eq("id", store.id);

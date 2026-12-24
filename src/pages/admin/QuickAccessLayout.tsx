@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
@@ -53,7 +53,7 @@ const QuickAccessLayoutAdmin = () => {
   const { data: sectionConfig, isLoading } = useQuery({
     queryKey: ["quick-access-layout"],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("homepage_sections")
         .select("*")
         .eq("section_key", "quick_access")
@@ -80,7 +80,7 @@ const QuickAccessLayoutAdmin = () => {
 
   const saveMutation = useMutation({
     mutationFn: async (data: LayoutSettings) => {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("homepage_sections")
         .update({
           icon_container_size: data.icon_container_size,

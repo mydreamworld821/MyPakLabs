@@ -25,7 +25,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { Search, ShoppingCart, Loader2, Eye, User, Phone, Building2, Calendar, Clock, Download, Printer, CheckCircle2, XCircle } from "lucide-react";
 import { format } from "date-fns";
@@ -90,7 +90,7 @@ const AdminOrders = () => {
   const fetchOrders = async () => {
     try {
       // Fetch orders with labs
-      const { data: ordersData, error: ordersError } = await supabase
+      const { data: ordersData, error: ordersError } = await adminDb
         .from("orders")
         .select(`
           *,
@@ -106,7 +106,7 @@ const AdminOrders = () => {
       const userIds = [...new Set((ordersData || []).map(o => o.user_id))];
       
       // Fetch profiles separately
-      const { data: profilesData } = await supabase
+      const { data: profilesData } = await adminDb
         .from("profiles")
         .select("user_id, full_name, phone")
         .in("user_id", userIds);
@@ -136,7 +136,7 @@ const AdminOrders = () => {
     setIsUpdating(orderId);
 
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("orders")
         .update({ status: newStatus as any })
         .eq("id", orderId);

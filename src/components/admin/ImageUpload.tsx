@@ -1,3 +1,4 @@
+import { uploadPublicFile } from "@/lib/firebaseFiles";
 import { useState, useRef, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +11,6 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Upload, X, Loader2, Image as ImageIcon, ZoomIn, ZoomOut, Move, Check, RotateCcw } from "lucide-react";
 import Cropper from "react-easy-crop";
@@ -120,21 +120,7 @@ const ImageUpload = ({
       const fileExt = file.name.split(".").pop() || "jpg";
       const fileName = `${folder}/${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
 
-      const { data, error } = await supabase.storage
-        .from(bucket)
-        .upload(fileName, file, {
-          cacheControl: "3600",
-          upsert: false,
-          contentType: file.type
-        });
-
-      if (error) throw error;
-
-      const { data: urlData } = supabase.storage
-        .from(bucket)
-        .getPublicUrl(data.path);
-
-      const publicUrl = urlData.publicUrl;
+      const publicUrl = await uploadPublicFile(bucket, fileName, file, file.type);
       setPreview(publicUrl);
       onUpload(publicUrl);
       toast.success("Image uploaded successfully");
@@ -207,23 +193,7 @@ const ImageUpload = ({
       // Create a unique filename
       const fileName = `${folder}/${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
 
-      // Upload to Supabase Storage
-      const { data, error } = await supabase.storage
-        .from(bucket)
-        .upload(fileName, uploadBlob, {
-          cacheControl: "3600",
-          upsert: false,
-          contentType
-        });
-
-      if (error) throw error;
-
-      // Get public URL
-      const { data: urlData } = supabase.storage
-        .from(bucket)
-        .getPublicUrl(data.path);
-
-      const publicUrl = urlData.publicUrl;
+      const publicUrl = await uploadPublicFile(bucket, fileName, uploadBlob, contentType);
       setPreview(publicUrl);
       onUpload(publicUrl);
       toast.success("Image uploaded successfully");

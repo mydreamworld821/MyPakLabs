@@ -29,7 +29,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import {
   Plus,
@@ -201,7 +201,7 @@ const AdminHospitals = () => {
 
   const fetchHospitals = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("hospitals")
         .select("*")
         .order("created_at", { ascending: false });
@@ -218,7 +218,7 @@ const AdminHospitals = () => {
 
   const fetchDoctorCounts = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("hospital_doctors")
         .select("hospital_id");
 
@@ -257,7 +257,7 @@ const AdminHospitals = () => {
       };
 
       if (editingHospital) {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("hospitals")
           .update(hospitalData)
           .eq("id", editingHospital.id);
@@ -265,7 +265,7 @@ const AdminHospitals = () => {
         if (error) throw error;
         toast.success("Hospital updated successfully");
       } else {
-        const { error } = await supabase.from("hospitals").insert([hospitalData]);
+        const { error } = await adminDb.from("hospitals").insert([hospitalData]);
 
         if (error) throw error;
         toast.success("Hospital created successfully");
@@ -318,7 +318,7 @@ const AdminHospitals = () => {
     if (!confirm("Are you sure you want to delete this hospital?")) return;
 
     try {
-      const { error } = await supabase.from("hospitals").delete().eq("id", id);
+      const { error } = await adminDb.from("hospitals").delete().eq("id", id);
 
       if (error) throw error;
       toast.success("Hospital deleted successfully");
@@ -331,7 +331,7 @@ const AdminHospitals = () => {
 
   const toggleActive = async (hospital: Hospital) => {
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("hospitals")
         .update({ is_active: !hospital.is_active })
         .eq("id", hospital.id);
@@ -347,7 +347,7 @@ const AdminHospitals = () => {
 
   const toggleFeatured = async (hospital: Hospital) => {
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("hospitals")
         .update({ is_featured: !hospital.is_featured })
         .eq("id", hospital.id);

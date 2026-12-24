@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { Loader2 } from "lucide-react";
 import { format, subDays, subWeeks, startOfWeek, endOfWeek, eachDayOfInterval, eachWeekOfInterval, subMonths, startOfMonth, endOfMonth, eachMonthOfInterval } from "date-fns";
 import {
@@ -79,17 +79,17 @@ const InquiryTrendsChart = () => {
 
       // Fetch all data in parallel
       const [surgeryData, emergencyData, nurseData] = await Promise.all([
-        supabase
+        adminDb
           .from("surgery_inquiries")
           .select("created_at")
           .gte("created_at", dateRanges[0].start.toISOString())
           .lte("created_at", new Date().toISOString()),
-        supabase
+        adminDb
           .from("emergency_nursing_requests")
           .select("created_at")
           .gte("created_at", dateRanges[0].start.toISOString())
           .lte("created_at", new Date().toISOString()),
-        supabase
+        adminDb
           .from("nurse_bookings")
           .select("created_at")
           .gte("created_at", dateRanges[0].start.toISOString())

@@ -28,7 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import {
@@ -104,7 +104,7 @@ const AdminNurseBookings = () => {
 
   const fetchBookings = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("nurse_bookings")
         .select(`
           *,
@@ -164,7 +164,7 @@ const AdminNurseBookings = () => {
         updateData.cancelled_at = new Date().toISOString();
       }
 
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("nurse_bookings")
         .update(updateData)
         .eq("id", id);
@@ -174,7 +174,7 @@ const AdminNurseBookings = () => {
       // Add earnings to nurse wallet when booking is completed
       if (newStatus === 'completed' && selectedBooking) {
         const fee = selectedBooking.nurses?.per_visit_fee || 500; // Default to 500 if not set
-        const { error: earningsError } = await supabase.rpc('add_nurse_earnings', {
+        const { error: earningsError } = await adminDb.rpc('add_nurse_earnings', {
           p_nurse_id: selectedBooking.nurse_id,
           p_booking_type: 'advance',
           p_booking_id: id,

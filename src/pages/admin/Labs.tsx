@@ -23,7 +23,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Search, Building2, Loader2, MapPin } from "lucide-react";
 import LabsCsvUpload from "@/components/admin/LabsCsvUpload";
@@ -100,7 +100,7 @@ const AdminLabs = () => {
 
   const fetchLabs = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("labs")
         .select("*")
         .order("created_at", { ascending: false });
@@ -117,7 +117,7 @@ const AdminLabs = () => {
 
       // Fetch test counts for each lab
       if (data && data.length > 0) {
-        const { data: labTests } = await supabase
+        const { data: labTests } = await adminDb
           .from("lab_tests")
           .select("lab_id");
 
@@ -215,7 +215,7 @@ const AdminLabs = () => {
     }
 
     // Fetch all tests to map names to IDs
-    const { data: allTests } = await supabase
+    const { data: allTests } = await adminDb
       .from("tests")
       .select("id, name")
       .eq("is_active", true);
@@ -229,7 +229,7 @@ const AdminLabs = () => {
       const testId = testNameToId.get(row.test_name.toLowerCase());
       if (!testId) continue;
 
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("lab_tests")
         .insert({
           lab_id: labId,
@@ -278,7 +278,7 @@ const AdminLabs = () => {
       };
 
       if (editingLab) {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("labs")
           .update(labData)
           .eq("id", editingLab.id);
@@ -286,7 +286,7 @@ const AdminLabs = () => {
         if (error) throw error;
         toast.success("Lab updated successfully");
       } else {
-        const { data, error } = await supabase
+        const { data, error } = await adminDb
           .from("labs")
           .insert(labData)
           .select()
@@ -321,7 +321,7 @@ const AdminLabs = () => {
     setLabs((current) => current.filter((l) => l.id !== id));
 
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("labs")
         .delete()
         .eq("id", id);

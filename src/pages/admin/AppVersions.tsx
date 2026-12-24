@@ -1,6 +1,7 @@
+import { removeFile, uploadPublicFile } from "@/lib/firebaseFiles";
 import { useState, useEffect } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -32,7 +33,7 @@ const AppVersions = () => {
   const [apkFile, setApkFile] = useState<File | null>(null);
 
   const fetchVersions = async () => {
-    const { data, error } = await supabase
+    const { data, error } = await adminDb
       .from("app_versions")
       .select("*")
       .order("version_code", { ascending: false });
@@ -57,25 +58,19 @@ const AppVersions = () => {
       const fileSizeMb = parseFloat((apkFile.size / (1024 * 1024)).toFixed(2));
 
       // Upload APK to storage
-      const { error: uploadError } = await supabase.storage
-        .from("app-releases")
-        .upload(fileName, apkFile, { upsert: true, contentType: "application/vnd.android.package-archive" });
-
-      if (uploadError) throw uploadError;
+      const downloadUrl = await uploadPublicFile("app-releases", fileName, apkFile, "application/vnd.android.package-archive");
 
       // Get public URL
-      const { data: urlData } = supabase.storage
-        .from("app-releases")
-        .getPublicUrl(fileName);
+      const urlData = { publicUrl: downloadUrl };
 
       // Deactivate old versions
-      await supabase
+      await adminDb
         .from("app_versions")
         .update({ is_active: false } as any)
         .eq("is_active", true);
 
       // Insert new version record
-      const { error: insertError } = await supabase
+      const { error: insertError } = await adminDb
         .from("app_versions")
         .insert({
           version_name: versionName,
@@ -113,10 +108,10 @@ const AppVersions = () => {
       const fileName = `mypaklabs-v${version.version_name}.apk`;
 
       // Delete from storage
-      await supabase.storage.from("app-releases").remove([fileName]);
+      await removeFile(`app-releases/${fileName}`).catch(() => {});
 
       // Delete record
-      await supabase.from("app_versions").delete().eq("id", version.id);
+      await adminDb.from("app_versions").delete().eq("id", version.id);
 
       toast.success("Version deleted");
       fetchVersions();
@@ -128,13 +123,13 @@ const AppVersions = () => {
   const handleSetActive = async (version: AppVersion) => {
     try {
       // Deactivate all
-      await supabase
+      await adminDb
         .from("app_versions")
         .update({ is_active: false } as any)
         .neq("id", "00000000-0000-0000-0000-000000000000");
 
       // Activate selected
-      await supabase
+      await adminDb
         .from("app_versions")
         .update({ is_active: true } as any)
         .eq("id", version.id);

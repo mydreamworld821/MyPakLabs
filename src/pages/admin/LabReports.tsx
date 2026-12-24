@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -49,7 +49,7 @@ const LabReports = () => {
   // Fetch labs list
   useEffect(() => {
     const fetchLabs = async () => {
-      const { data } = await supabase.from("labs").select("id, name").order("name");
+      const { data } = await adminDb.from("labs").select("id, name").order("name");
       if (data) setLabs(data);
     };
     fetchLabs();
@@ -59,7 +59,7 @@ const LabReports = () => {
   const fetchOrders = async () => {
     setLoading(true);
     try {
-      let query = supabase
+      let query = adminDb
         .from("orders")
         .select("id, unique_id, user_id, lab_id, tests, original_total, discounted_total, discount_percentage, is_availed, availed_at, created_at, status")
         .gte("created_at", `${startDate}T00:00:00`)
@@ -81,13 +81,13 @@ const LabReports = () => {
 
       // Fetch lab names
       const labIds = [...new Set(ordersData.map((o) => o.lab_id).filter(Boolean))];
-      const { data: labsData } = await supabase.from("labs").select("id, name").in("id", labIds);
+      const { data: labsData } = await adminDb.from("labs").select("id, name").in("id", labIds);
       const labMap: Record<string, string> = {};
       labsData?.forEach((l) => (labMap[l.id] = l.name));
 
       // Fetch patient names
       const userIds = [...new Set(ordersData.map((o) => o.user_id))];
-      const { data: profilesData } = await supabase.from("profiles").select("user_id, full_name").in("user_id", userIds);
+      const { data: profilesData } = await adminDb.from("profiles").select("user_id, full_name").in("user_id", userIds);
       const profileMap: Record<string, string> = {};
       profilesData?.forEach((p) => (profileMap[p.user_id] = p.full_name || "Unknown"));
 

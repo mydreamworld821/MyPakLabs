@@ -1,5 +1,6 @@
+import { watchTable } from "@/lib/firestoreDb";
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -104,28 +105,17 @@ export default function AdminEmergencyRequests() {
     fetchRequests();
 
     // Subscribe to real-time updates
-    const channel = supabase
-      .channel('admin-emergency')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'emergency_nursing_requests',
-        },
-        () => fetchRequests()
-      )
-      .subscribe();
+    const stop = watchTable('emergency_nursing_requests', () => fetchRequests());
 
     return () => {
-      supabase.removeChannel(channel);
+      stop();
     };
   }, [statusFilter]);
 
   const fetchRequests = async () => {
     setLoading(true);
     
-    let query = supabase
+    let query = adminDb
       .from("emergency_nursing_requests")
       .select("*")
       .order("created_at", { ascending: false });
@@ -151,7 +141,7 @@ export default function AdminEmergencyRequests() {
   };
 
   const fetchOffers = async (requestId: string) => {
-    const { data } = await supabase
+    const { data } = await adminDb
       .from("nurse_offers")
       .select(`
         *,
@@ -175,7 +165,7 @@ export default function AdminEmergencyRequests() {
   const handleSaveNotes = async () => {
     if (!selectedRequest) return;
 
-    const { error } = await supabase
+    const { error } = await adminDb
       .from("emergency_nursing_requests")
       .update({ admin_notes: adminNotes })
       .eq("id", selectedRequest.id);
@@ -189,7 +179,7 @@ export default function AdminEmergencyRequests() {
   };
 
   const handleCancelRequest = async (requestId: string) => {
-    const { error } = await supabase
+    const { error } = await adminDb
       .from("emergency_nursing_requests")
       .update({
         status: "cancelled",

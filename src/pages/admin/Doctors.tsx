@@ -1,3 +1,4 @@
+import { fileUrl } from "@/lib/firebaseFiles";
 import { useState, useEffect } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
@@ -28,7 +29,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { Eye, Check, X, Loader2, UserRound, Star, ExternalLink, FileText, Ban, UserCheck } from "lucide-react";
 import { format } from "date-fns";
@@ -90,7 +91,7 @@ const AdminDoctors = () => {
 
   const fetchData = async () => {
     try {
-      const { data: doctorsData, error: doctorsError } = await supabase
+      const { data: doctorsData, error: doctorsError } = await adminDb
         .from("doctors")
         .select("*, specialization:doctor_specializations(name)")
         .order("created_at", { ascending: false });
@@ -115,15 +116,12 @@ const AdminDoctors = () => {
     // Check if it's already a full URL
     if (path.startsWith("http")) return path;
     
-    const { data, error } = await supabase.storage
-      .from("doctor-documents")
-      .createSignedUrl(path, 3600); // 1 hour expiry
-    
-    if (error) {
-      console.error("Error getting signed URL:", error);
+    try {
+      return await fileUrl(`doctor-documents/${path}`);
+    } catch (error) {
+      console.error("Error getting document link:", error);
       return "";
     }
-    return data.signedUrl;
   };
 
   const loadDocumentUrls = async (doctor: Doctor) => {
@@ -152,7 +150,7 @@ const AdminDoctors = () => {
 
   const handleStatusUpdate = async (doctorId: string, newStatus: string) => {
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("doctors")
         .update({
           status: newStatus,
@@ -173,7 +171,7 @@ const AdminDoctors = () => {
 
   const handleToggleFeatured = async (doctorId: string, isFeatured: boolean) => {
     try {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("doctors")
         .update({ is_featured: !isFeatured })
         .eq("id", doctorId);

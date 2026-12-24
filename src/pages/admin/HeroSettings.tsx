@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import type { Json } from "@/integrations/supabase/types";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -136,7 +137,7 @@ const HeroSettingsPage = () => {
 
   const fetchSettings = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("hero_settings")
         .select("*")
         .limit(1)
@@ -236,14 +237,14 @@ const HeroSettingsPage = () => {
       };
 
       if (settings?.id) {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("hero_settings")
           .update(updateData)
           .eq("id", settings.id);
 
         if (error) throw error;
       } else {
-        const { error } = await supabase
+        const { error } = await adminDb
           .from("hero_settings")
           .insert([{ ...updateData, is_active: true }]);
 

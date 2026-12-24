@@ -1,8 +1,9 @@
 import { useState } from "react";
 import DOMPurify from "dompurify";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { adminDb } from "@/lib/adminDb";
 import AdminLayout from "@/components/admin/AdminLayout";
+import { auth } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -66,7 +67,7 @@ const HealthPosts = () => {
   const { data: posts, isLoading } = useQuery({
     queryKey: ["health-posts-admin"],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("health_posts")
         .select("*")
         .order("created_at", { ascending: false });
@@ -77,10 +78,10 @@ const HealthPosts = () => {
 
   const createMutation = useMutation({
     mutationFn: async (data: typeof formData) => {
-      const { data: userData } = await supabase.auth.getUser();
+      const userData = { user: auth.currentUser ? { id: auth.currentUser.uid } : null };
       if (!userData.user) throw new Error("Not authenticated");
 
-      const { error } = await supabase.from("health_posts").insert({
+      const { error } = await adminDb.from("health_posts").insert({
         title: data.title,
         content: data.content,
         excerpt: data.excerpt || null,
@@ -104,7 +105,7 @@ const HealthPosts = () => {
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: typeof formData }) => {
-      const { error } = await supabase
+      const { error } = await adminDb
         .from("health_posts")
         .update({
           title: data.title,
@@ -129,7 +130,7 @@ const HealthPosts = () => {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("health_posts").delete().eq("id", id);
+      const { error } = await adminDb.from("health_posts").delete().eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {

@@ -1,3 +1,4 @@
+import { invokeFunction } from "@/lib/invokeFunction";
 import { useEffect, useRef, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
@@ -66,8 +67,7 @@ export const useAppointmentReminders = () => {
           
           try {
             // Get patient email
-            const { data: patientEmailData } = await supabase.functions.invoke(
-              'send-admin-notification',
+            const { data: patientEmailData } = await invokeFunction('send-admin-notification',
               { body: { action: 'get_user_email', userId: apt.patient_id } }
             );
 
@@ -79,7 +79,7 @@ export const useAppointmentReminders = () => {
               .maybeSingle();
 
             // Send reminder
-            await supabase.functions.invoke('send-admin-notification', {
+            await invokeFunction('send-admin-notification', {
               body: {
                 action: 'send_appointment_reminder',
                 patientEmail: patientEmailData?.email,

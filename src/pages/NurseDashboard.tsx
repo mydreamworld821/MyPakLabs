@@ -1,3 +1,4 @@
+import { invokeFunction } from "@/lib/invokeFunction";
 import { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import Navbar from "@/components/layout/Navbar";
@@ -473,8 +474,7 @@ const NurseDashboard = () => {
           try {
             let patientEmail: string | undefined;
             if (booking.patient_id) {
-              const { data: emailData, error: emailErr } = await supabase.functions.invoke(
-                "send-admin-notification",
+              const { data: emailData, error: emailErr } = await invokeFunction("send-admin-notification",
                 { body: { action: "get_user_email", userId: booking.patient_id } }
               );
               if (emailErr) throw emailErr;
@@ -488,6 +488,7 @@ const NurseDashboard = () => {
               patientName: booking.patient_name,
               patientPhone: booking.patient_phone || undefined,
               patientEmail,
+              patientUserId: booking.patient_id || undefined,
               patientAddress: booking.patient_address || undefined,
               nurseName: nurse?.full_name || "Nurse",
               nurseQualification: nurse?.qualification || undefined,

@@ -1,3 +1,4 @@
+import { invokeFunction } from "@/lib/invokeFunction";
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -588,7 +589,7 @@ const LabDetail = () => {
 
       // Send pending notification to admin and patient
       try {
-        await supabase.functions.invoke("send-admin-notification", {
+        await invokeFunction("send-admin-notification", {
           body: {
             type: "prescription",
             status: "pending",

@@ -1,3 +1,4 @@
+import { invokeFunction } from "@/lib/invokeFunction";
 import { useState, useEffect, useRef } from "react";
 import { format, parseISO, isToday, isFuture, isPast } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
@@ -227,8 +228,7 @@ const DoctorAppointmentsTab = ({ doctorId, isApproved }: DoctorAppointmentsTabPr
         const apt = appointments.find((a) => a.id === appointmentId);
         if (apt) {
           try {
-            const { data: emailData, error: emailErr } = await supabase.functions.invoke(
-              "send-admin-notification",
+            const { data: emailData, error: emailErr } = await invokeFunction("send-admin-notification",
               {
                 body: { action: "get_user_email", userId: apt.patient_id },
               }
@@ -242,6 +242,7 @@ const DoctorAppointmentsTab = ({ doctorId, isApproved }: DoctorAppointmentsTabPr
               patientName: apt.patient?.full_name || "Patient",
               patientPhone: apt.patient?.phone || undefined,
               patientEmail: emailData?.email || undefined,
+              patientUserId: apt.patient_id,
               doctorName: doctorProfile?.full_name || "Doctor",
               doctorQualification: doctorProfile?.qualification || undefined,
               doctorPhone: doctorProfile?.phone || undefined,

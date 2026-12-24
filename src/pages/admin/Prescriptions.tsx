@@ -1,3 +1,4 @@
+import { invokeFunction } from "@/lib/invokeFunction";
 import { useState, useEffect } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Card, CardContent } from "@/components/ui/card";
@@ -271,7 +272,7 @@ const AdminPrescriptions = () => {
           (totalOriginal > 0 ? Math.round((totalSavings / totalOriginal) * 100) : 0);
 
         try {
-          await supabase.functions.invoke("send-admin-notification", {
+          await invokeFunction("send-admin-notification", {
             body: {
               type: "prescription",
               status: "confirmed",

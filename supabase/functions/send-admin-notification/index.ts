@@ -2,6 +2,16 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { jsPDF } from "https://esm.sh/jspdf@2.5.1";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
+import {
+  authenticate,
+  callerBookedProvider,
+  isProviderOfPatient,
+  loadReminder,
+  resolveCustomerEmail,
+} from "../_shared/caller.ts";
+
+// Admin notices only ever go to these inboxes, never to an address from the request.
+const ADMIN_RECIPIENTS = ["mhmmdaqib@gmail.com", "support@mypaklabs.com"];
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
@@ -1841,11 +1851,25 @@ const handler = async (req: Request): Promise<Response> => {
   }
 
   try {
-    const body = await req.json();
+    const json = (status: number, payload: unknown) =>
+      new Response(JSON.stringify(payload), {
+        status,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      });
+
+    // Every action requires a signed-in caller.
+    const caller = await authenticate(req);
+    if (!caller) return json(401, { error: "Unauthorized" });
+
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") return json(400, { error: "Invalid request" });
     
     // Handle special action to get user email
     if (body.action === 'get_user_email' && body.userId) {
-      console.log("Getting user email for:", body.userId);
+      // Only staff, the account owner, or that patient's own doctor, nurse or pharmacy.
+      const mayRead = caller.isStaff || caller.uid === body.userId ||
+        await isProviderOfPatient(supabase, caller.uid, String(body.userId));
+      if (!mayRead) return json(403, { email: null, error: "Forbidden" });
       try {
         const { data: userData, error } = await supabase.auth.admin.getUserById(body.userId);
         if (error) {
@@ -1871,7 +1895,13 @@ const handler = async (req: Request): Promise<Response> => {
 
     // Handle appointment reminder action
     if (body.action === 'send_appointment_reminder') {
-      console.log("Sending appointment reminder...", body);
+      // Recipients and details come from the appointment itself, never from the request.
+      const reminder = await loadReminder(supabase, body.appointmentId);
+      if (!reminder) return json(404, { error: "Appointment not found" });
+      if (!(caller.isStaff || caller.uid === reminder.patientId || caller.uid === reminder.doctorUserId)) {
+        return json(403, { error: "Forbidden" });
+      }
+      const requestedMinutes = Number(body.minutesUntil);
       const { 
         patientEmail, 
         patientName, 
@@ -1882,7 +1912,11 @@ const handler = async (req: Request): Promise<Response> => {
         consultationType,
         appointmentId,
         minutesUntil 
-      } = body;
+      } = {
+        ...reminder,
+        appointmentId: body.appointmentId,
+        minutesUntil: Number.isFinite(requestedMinutes) ? Math.min(Math.max(Math.round(requestedMinutes), 1), 120) : 5,
+      };
       
       const baseUrl = "https://mypaklab.lovable.app";
       const chatUrl = `${baseUrl}/chats`;
@@ -2038,7 +2072,12 @@ const handler = async (req: Request): Promise<Response> => {
     }
     
     const data: NotificationRequest = body;
-    console.log("Notification request:", data);
+    const requestedAdmin = String(body.adminEmail ?? "").trim().toLowerCase();
+    data.adminEmail = ADMIN_RECIPIENTS.includes(requestedAdmin) ? requestedAdmin : ADMIN_RECIPIENTS[0];
+    data.patientEmail = await resolveCustomerEmail(supabase, caller, body);
+    // Providers are only emailed about bookings the caller really made with them.
+    const mayNotifyProvider = caller.isStaff || await callerBookedProvider(supabase, caller.uid, data);
+    console.log("Notification request:", data.type, data.status ?? "pending");
 
     const isConfirmation = data.status === 'confirmed';
     let subject: string;
@@ -2479,7 +2518,7 @@ const handler = async (req: Request): Promise<Response> => {
     let providerSend: any = null;
     let providerEmails: string[] = [];
 
-    if (!isConfirmation) {
+    if (!isConfirmation && mayNotifyProvider) {
       if (data.type === "doctor_appointment" && data.doctorId) {
         const doctorEmail = await getProviderEmail("doctor", data.doctorId);
         if (doctorEmail) {

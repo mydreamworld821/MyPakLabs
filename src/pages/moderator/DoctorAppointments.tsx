@@ -1,3 +1,4 @@
+import { invokeFunction } from "@/lib/invokeFunction";
 import { useState, useEffect } from "react";
 import ModeratorLayout from "@/components/moderator/ModeratorLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -193,7 +194,7 @@ const ModeratorDoctorAppointments = () => {
           .maybeSingle();
         
         // Get patient email from auth using edge function
-        const { data: emailData } = await supabase.functions.invoke('send-admin-notification', {
+        const { data: emailData } = await invokeFunction('send-admin-notification', {
           body: { 
             action: 'get_user_email',
             userId: selectedAppointment.patient_id 

@@ -1,3 +1,4 @@
+import { invokeFunction } from "@/lib/invokeFunction";
 import { supabase } from '@/integrations/supabase/client';
 
 interface SendFCMNotificationParams {
@@ -13,7 +14,7 @@ interface SendFCMNotificationParams {
  */
 export const sendFCMNotification = async (params: SendFCMNotificationParams) => {
   try {
-    const { data, error } = await supabase.functions.invoke('send-fcm-notification', {
+    const { data, error } = await invokeFunction('send-fcm-notification', {
       body: params,
     });
 
@@ -43,7 +44,7 @@ export const sendEmergencyNotificationToNurses = async (
   try {
     // Fetch all approved nurses' user IDs
     const { data: nurses, error } = await supabase
-      .from('nurses')
+      .from('public_nurses')
       .select('user_id')
       .eq('status', 'approved')
       .eq('emergency_available', true)

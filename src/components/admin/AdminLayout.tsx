@@ -1,3 +1,4 @@
+import { invokeFunction } from "@/lib/invokeFunction";
 import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -113,7 +114,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
     extraData?: { nurseName?: string; amount?: number }
   ) => {
     try {
-      await supabase.functions.invoke('send-admin-notification', {
+      await invokeFunction('send-admin-notification', {
         body: {
           type,
           patientName,

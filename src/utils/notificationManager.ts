@@ -9,6 +9,7 @@
  * Uses LOCAL notification creation from FCM data-only payloads
  */
 
+import { invokeFunction } from "@/lib/invokeFunction";
 import { supabase } from '@/integrations/supabase/client';
 
 // Notification types
@@ -290,7 +291,7 @@ export const sendNotificationToUser = async (
   payload: Omit<UnifiedNotificationPayload, 'timestamp'>
 ): Promise<boolean> => {
   try {
-    const { error } = await supabase.functions.invoke('send-fcm-notification', {
+    const { error } = await invokeFunction('send-fcm-notification', {
       body: {
         title: payload.title,
         body: payload.body,

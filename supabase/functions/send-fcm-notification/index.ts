@@ -1,4 +1,16 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { z } from "npm:zod@3";
+import { authenticate, relatedUserIds } from "../_shared/caller.ts";
+
+const PayloadSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  body: z.string().trim().min(1).max(1000),
+  data: z.record(z.string().max(60), z.string().max(500)).optional()
+    .refine((value) => !value || Object.keys(value).length <= 25, "Too many data fields"),
+  userIds: z.array(z.string().min(1).max(128)).max(2000).optional(),
+  tokens: z.array(z.string().min(1).max(4096)).max(500).optional(),
+  topic: z.string().max(200).optional(),
+});
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -35,28 +47,44 @@ Deno.serve(async (req) => {
 
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    const payload: FCMNotificationPayload = await req.json();
-    console.log("FCM notification request:", payload);
+    const json = (status: number, payload: unknown) =>
+      new Response(JSON.stringify(payload), {
+        status,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+
+    // Only signed-in users may send push alerts.
+    const caller = await authenticate(req);
+    if (!caller) return json(401, { error: "Unauthorized" });
+
+    const parsed = PayloadSchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return json(400, { error: parsed.error.flatten().fieldErrors });
+    const payload = parsed.data;
 
     let tokens: string[] = [];
 
-    // Get tokens based on the request type
     if (payload.tokens && payload.tokens.length > 0) {
+      // Raw device tokens are for staff only.
+      if (!caller.isStaff) return json(403, { error: "Forbidden" });
       tokens = payload.tokens;
     } else if (payload.userIds && payload.userIds.length > 0) {
-      // Fetch tokens for specific users
+      // Everyone else may only alert people they have a booking, chat or emergency request with.
+      let userIds = [...new Set(payload.userIds)];
+      if (!caller.isStaff) {
+        const allowed = await relatedUserIds(supabase, caller.uid);
+        userIds = userIds.filter((id) => allowed.has(id));
+      }
+      if (userIds.length === 0) return json(200, { success: true, message: "No allowed recipients", sentCount: 0 });
+
       const { data: tokenData, error } = await supabase
         .from("fcm_tokens")
         .select("token")
-        .in("user_id", payload.userIds)
+        .in("user_id", userIds)
         .eq("is_active", true);
 
       if (error) {
         console.error("Error fetching FCM tokens:", error);
-        return new Response(
-          JSON.stringify({ error: "Failed to fetch tokens" }),
-          { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
+        return json(500, { error: "Failed to fetch tokens" });
       }
 
       tokens = tokenData?.map((t) => t.token) || [];
@@ -188,9 +216,8 @@ Deno.serve(async (req) => {
     );
   } catch (error: unknown) {
     console.error("Error sending FCM notification:", error);
-    const errorMessage = error instanceof Error ? error.message : "Unknown error";
     return new Response(
-      JSON.stringify({ error: errorMessage }),
+      JSON.stringify({ error: "Failed to send notification" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }

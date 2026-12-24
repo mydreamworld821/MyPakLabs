@@ -1,3 +1,4 @@
+import { invokeFunction } from "@/lib/invokeFunction";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import AdminLayout from "@/components/admin/AdminLayout";
@@ -193,7 +194,7 @@ const AdminNurseBookings = () => {
         // Get patient email from auth using edge function if patient_id exists
         let patientEmail: string | undefined;
         if (selectedBooking.patient_id) {
-          const { data: emailData } = await supabase.functions.invoke('send-admin-notification', {
+          const { data: emailData } = await invokeFunction('send-admin-notification', {
             body: { 
               action: 'get_user_email',
               userId: selectedBooking.patient_id 

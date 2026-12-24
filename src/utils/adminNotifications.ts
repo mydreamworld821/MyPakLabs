@@ -1,3 +1,4 @@
+import { invokeFunction } from "@/lib/invokeFunction";
 import { supabase } from '@/integrations/supabase/client';
 
 const ADMIN_EMAIL = 'mhmmdaqib@gmail.com';
@@ -16,6 +17,8 @@ interface BaseNotificationData {
   patientName: string;
   patientPhone?: string;
   patientEmail?: string;
+  /** Account of the patient, so the backend can verify the confirmation recipient. */
+  patientUserId?: string;
   patientAge?: number;
   patientGender?: string;
   patientCity?: string;
@@ -111,7 +114,7 @@ type NotificationData =
  */
 export const sendAdminEmailNotification = async (data: NotificationData) => {
   try {
-    const { data: result, error } = await supabase.functions.invoke('send-admin-notification', {
+    const { data: result, error } = await invokeFunction('send-admin-notification', {
       body: {
         ...data,
         adminEmail: ADMIN_EMAIL,

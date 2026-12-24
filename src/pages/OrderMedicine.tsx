@@ -1,3 +1,4 @@
+import { invokeFunction } from "@/lib/invokeFunction";
 import { useState, useEffect } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import Navbar from "@/components/layout/Navbar";
@@ -233,7 +234,7 @@ const OrderMedicine = () => {
         .single();
       
       // Get user email
-      const { data: emailData } = await supabase.functions.invoke("send-admin-notification", {
+      const { data: emailData } = await invokeFunction("send-admin-notification", {
         body: { action: "get_user_email", userId: user.id }
       });
       

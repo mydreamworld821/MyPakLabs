@@ -133,7 +133,8 @@ const NurseDetail = () => {
     for (const day of new Set(visitDates.split(",").filter(Boolean))) {
       // Visits booked under any visit length count, so a changed length never double-books.
       takenNurseTimes(nurse.id, day, [...new Set([30, 45, 60].flatMap(slotTimes))]).then((times) =>
-        setTakenTimes((current) => ({ ...current, [day]: times })));
+        setTakenTimes((current) => ({ ...current, [day]: times })))
+        .catch(() => toast.error("Booked times could not be checked. Availability will be checked again when you submit."));
     }
   }, [nurse, user, visitDates, showBookingDialog]);
 

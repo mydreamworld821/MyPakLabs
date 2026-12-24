@@ -108,7 +108,7 @@ service cloud.firestore {
       allow update: if staff()
         || (isBookingNurse(resource.data) && !changed().hasAny(['id', 'patient_id', 'nurse_id', 'nurse_user_id',
               'offered_price', 'offer_total', 'group_id', 'total_visits', 'visit_number',
-              'preferred_date', 'preferred_time']))
+              'preferred_date', 'preferred_time', 'duration_minutes']))
         || (signedIn() && resource.data.patient_id == uid()
             && changed().hasOnly(['status', 'cancelled_at', 'updated_at'])
             && incoming().status == 'cancelled' && resource.data.status in ['pending', 'confirmed']);

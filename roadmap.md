@@ -33,3 +33,7 @@
 - [x] Show the availability tab first, with hourly start times and a date-based available/booked preview.
 - [x] Make multi-visit booking prominent and keep its long dialog scrollable on phones.
 - [x] Preview verified with an approved Firebase nurse: hourly controls, date preview, unchanged availability save/reload, two booking dates, and phone dialog scrolling.
+
+## Nurse leave and occupied-time enforcement
+- [x] Recheck saved leave and weekly availability when submitting, and atomically reject occupied or overlapping nurse visits.
+- [x] Verified with Firebase in the browser: leave/day-off rejection, two simultaneous requests with exactly one winner, overlap after visit-length change, and cancellation release. All 48 tests passed; test bookings removed and schedule restored.

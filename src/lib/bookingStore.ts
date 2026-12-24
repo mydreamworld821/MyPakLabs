@@ -1,6 +1,8 @@
 import { deleteDoc, doc, getDoc, runTransaction, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { withDefaults } from "@/lib/firestoreDb";
+import { supabase } from "@/integrations/supabase/client";
+import { availableVisitTimes, leaveOn, overlapsBooked, slotLength, slotTimes, visitsProblem } from "@/lib/visits";
 
 type Row = Record<string, any>;
 type Result = { data: Row | null; error: Error | null };
@@ -95,8 +97,7 @@ export const takenNurseTimes = async (
   const held = await Promise.all(
     times.map((time) =>
       getDoc(doc(db, kinds.nurse.slots, slotKey(nurseId, day, time)))
-        .then((s) => (s.exists() ? { time, minutes: (s.data().duration_minutes as number) ?? null } : null))
-        .catch(() => null)),
+        .then((s) => (s.exists() ? { time, minutes: (s.data().duration_minutes as number) ?? null } : null))),
   );
   return held.filter(Boolean) as Array<{ time: string; minutes: number | null }>;
 };
@@ -109,31 +110,60 @@ export const createNurseVisits = async (inputs: Row[]): Promise<{ data: Row[] | 
   const k = kinds.nurse;
   const rows = inputs.map((input) => withDefaults(k.table, input));
   try {
-    const taken = await Promise.all(rows.map((row) => getDoc(slotRef("nurse", row)).then((s) => s.exists())));
-    const clash = rows.find((_, index) => taken[index]);
-    if (clash) {
-      return { data: null, error: new Error(`${clash[k.day]} at ${clash[k.time]} is already booked. Please choose another time.`) };
-    }
-    const batch = writeBatch(db);
+    const problem = visitsProblem(rows.map(row => ({ date: row.preferred_date, time: row.preferred_time })));
+    if (problem) throw new Error(problem);
+    if (rows.some(row => row.nurse_id !== rows[0].nurse_id)) throw new Error("Choose one nurse for this request.");
+    // Never trust the profile that was loaded when the booking window first opened.
+    const { data: nurse, error } = await supabase.from("public_nurses")
+      .select("id, user_id, status, available_days, available_shifts, slot_minutes, leave_days")
+      .eq("id", rows[0].nurse_id).maybeSingle();
+    if (error || !nurse) throw new Error("Availability could not be checked. Please try again.");
+    if (nurse.status !== "approved") throw new Error("This nurse is not accepting bookings.");
     for (const row of rows) {
-      batch.set(doc(db, k.table, row.id), row);
-      batch.set(slotRef("nurse", row), {
+      const leave = leaveOn(nurse.leave_days, row.preferred_date);
+      if (leave) throw new Error(`The nurse is on leave on ${row.preferred_date}${leave.reason ? ` — ${leave.reason}` : ""}. Choose another date.`);
+      if (!availableVisitTimes(nurse, row.preferred_date).includes(row.preferred_time)) {
+        throw new Error("Choose a time within the nurse’s available days and hours.");
+      }
+      if (slotLength(row.duration_minutes) !== slotLength(nurse.slot_minutes)) {
+        throw new Error("The nurse changed the visit length. Please reopen the booking window.");
+      }
+      row.duration_minutes = slotLength(nurse.slot_minutes);
+      row.nurse_user_id = nurse.user_id;
+    }
+    const allTimes = [...new Set([30, 45, 60].flatMap(slotTimes))];
+    const days = [...new Set(rows.map(row => row.preferred_date))];
+    // Read every potential overlapping start inside the transaction. Two simultaneous
+    // requests, even with different start times, conflict and retry against the winner.
+    await runTransaction(db, async tx => {
+      const occupied = new Map<string, Array<{ time: string; minutes: number }>>();
+      for (const day of days) {
+        const snapshots = await Promise.all(allTimes.map(time =>
+          tx.get(doc(db, k.slots, slotKey(rows[0].nurse_id, day, time)))));
+        occupied.set(day, snapshots.flatMap((snapshot, index) => snapshot.exists()
+          ? [{ time: allTimes[index], minutes: slotLength(snapshot.data().duration_minutes) }] : []));
+      }
+      for (const row of rows) {
+        const day = occupied.get(row.preferred_date)!;
+        if (overlapsBooked(row.preferred_time, row.duration_minutes, day)) throw new Error(SLOT_TAKEN);
+        day.push({ time: row.preferred_time, minutes: row.duration_minutes });
+      }
+      for (const row of rows) {
+        tx.set(doc(db, k.table, row.id), row);
+        tx.set(slotRef("nurse", row), {
         [k.link]: row.id,
         [k.provider]: row[k.provider],
         nurse_user_id: row.nurse_user_id ?? null,
         duration_minutes: row.duration_minutes ?? null,
         patient_id: row.patient_id,
         created_at: row.created_at,
-      });
-    }
-    await batch.commit();
+        });
+      }
+    });
     return { data: rows, error: null };
   } catch (error) {
     console.error("Saving nurse visits failed:", error);
-    const taken = await Promise.all(
-      rows.map((row) => getDoc(slotRef("nurse", row)).then((s) => s.exists()).catch(() => false)),
-    );
-    return { data: null, error: new Error(taken.some(Boolean) ? SLOT_TAKEN : "The booking could not be saved. Please try again.") };
+    return { data: null, error: error instanceof Error ? error : new Error("The booking could not be saved. Please try again.") };
   }
 };
 
@@ -153,7 +183,10 @@ export const releaseSlot = async (table: string, id: string) => {
 };
 
 export const createAppointment = (row: Row) => createWithSlot("appointment", row);
-export const createNurseBooking = (row: Row) => createWithSlot("nurse", row);
+export const createNurseBooking = async (row: Row): Promise<Result> => {
+  const result = await createNurseVisits([row]);
+  return { data: result.data?.[0] ?? null, error: result.error };
+};
 export const cancelAppointment = (id: string, reason: string | null) =>
   cancelWithSlot("appointment", id, { cancellation_reason: reason });
 export const cancelNurseBooking = (id: string) => cancelWithSlot("nurse", id);

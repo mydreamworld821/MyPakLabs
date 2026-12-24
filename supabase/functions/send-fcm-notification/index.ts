@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
 import { authenticate, relatedUserIds } from "../_shared/caller.ts";
-import { memberAlert } from "./content.ts";
+import { appPath, memberAlert } from "./content.ts";
 import { sendToTokens } from "../_shared/push.ts";
 
 const PayloadSchema = z.object({
@@ -60,12 +60,32 @@ Deno.serve(async (req) => {
       payload = { ...payload, ...alert };
     }
 
+    // A tap may only open a page of this app, never another site.
+    if (payload.data && "url" in payload.data) {
+      const { url, ...rest } = payload.data;
+      const path = appPath(url);
+      payload = { ...payload, data: path ? { ...rest, url: path } : rest };
+    }
+
     let tokens: string[] = [];
 
     if (payload.tokens && payload.tokens.length > 0) {
       // Raw device tokens are for staff only.
       if (!caller.isStaff) return json(403, { error: "Forbidden" });
-      tokens = payload.tokens;
+      // Only devices that are still registered: a removed device is never alerted.
+      const requested = [...new Set(payload.tokens)];
+      for (let start = 0; start < requested.length; start += 40) {
+        const { data: active, error } = await supabase
+          .from("fcm_tokens")
+          .select("token")
+          .in("token", requested.slice(start, start + 40))
+          .eq("is_active", true);
+        if (error) {
+          console.error("Error checking FCM tokens:", error);
+          return json(500, { error: "Failed to check tokens" });
+        }
+        tokens.push(...(active ?? []).map((row) => row.token));
+      }
     } else if (payload.userIds && payload.userIds.length > 0) {
       // Everyone else may only alert people they have a booking, chat or emergency request with.
       let userIds = [...new Set(payload.userIds)];

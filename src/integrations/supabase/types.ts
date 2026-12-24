@@ -382,6 +382,31 @@ export type Database = {
         }
         Relationships: []
       }
+      counted_events: {
+        Row: {
+          created_at: string
+          day: string
+          item_id: string
+          kind: string
+          visitor: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          day?: string
+          item_id: string
+          kind: string
+          visitor: string
+        }
+        Update: {
+          created_at?: string
+          day?: string
+          item_id?: string
+          kind?: string
+          visitor?: string
+        }
+        Relationships: []
+      }
       doctor_practice_locations: {
         Row: {
           address: string | null
@@ -501,6 +526,33 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "doctor_profile_videos_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: true
+            referencedRelation: "doctors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      doctor_review_notes: {
+        Row: {
+          admin_notes: string | null
+          doctor_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_notes?: string | null
+          doctor_id: string
+          updated_at?: string
+        }
+        Update: {
+          admin_notes?: string | null
+          doctor_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "doctor_review_notes_doctor_id_fkey"
             columns: ["doctor_id"]
             isOneToOne: true
             referencedRelation: "doctors"

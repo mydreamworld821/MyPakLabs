@@ -206,6 +206,7 @@ const ModeratorNurseBookings = () => {
           patientName: selectedBooking.patient_name,
           patientPhone: selectedBooking.patient_phone,
           patientEmail: patientEmail || undefined,
+          patientUserId: selectedBooking.patient_id || undefined,
           patientAddress: selectedBooking.patient_address || undefined,
           nurseId: selectedBooking.nurse_id,
           nurseName: selectedBooking.nurses?.full_name || '',

@@ -1,3 +1,4 @@
+import { googleMapsLink } from "@/lib/safeLinks";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -137,8 +138,9 @@ const NearbyPharmaciesMap = () => {
   }, [radius, userLocation, fetchNearbyStores]);
 
   const openDirections = (store: NearbyStore) => {
-    if (store.google_maps_url) {
-      window.open(store.google_maps_url, "_blank");
+    const mapsLink = googleMapsLink(store.google_maps_url);
+    if (mapsLink) {
+      window.open(mapsLink, "_blank", "noopener,noreferrer");
     } else if (store.location_lat && store.location_lng) {
       window.open(`https://www.google.com/maps/dir/?api=1&destination=${store.location_lat},${store.location_lng}`, "_blank");
     } else {

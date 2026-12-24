@@ -63,7 +63,6 @@ export const useFirebasePushNotifications = (options: UseFCMOptions = {}) => {
     if (!isSupported) return;
 
     const unsubscribe = onForegroundMessage((payload) => {
-      console.log('FCM Foreground message:', payload);
       
       // Extract data from data-only payload
       const data = payload.data || {};
@@ -100,7 +99,6 @@ export const useFirebasePushNotifications = (options: UseFCMOptions = {}) => {
   // Listen for service worker messages
   useEffect(() => {
     const handleServiceWorkerMessage = (event: MessageEvent) => {
-      console.log('App received SW message:', event.data);
       
       if (event.data?.type === 'NOTIFICATION_CLICKED') {
         const { url, data } = event.data;

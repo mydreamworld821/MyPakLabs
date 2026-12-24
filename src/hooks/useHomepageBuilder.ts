@@ -1,5 +1,4 @@
 import { useState, useCallback, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
 import { HomepageSection } from "@/hooks/useHomepageSections";
@@ -34,7 +33,7 @@ export const useHomepageBuilder = () => {
   // Fetch sections from database
   const fetchSections = useCallback(async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await adminDb
         .from("homepage_sections")
         .select("*")
         .order("display_order", { ascending: true });

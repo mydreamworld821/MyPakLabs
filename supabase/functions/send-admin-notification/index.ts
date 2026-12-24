@@ -9,6 +9,7 @@ import {
   loadReminder,
   resolveCustomerEmail,
 } from "../_shared/caller.ts";
+import { escapeDeep, escapeHtml, unescapeHtml } from "../_shared/html.ts";
 
 // Admin notices only ever go to these inboxes, never to an address from the request.
 const ADMIN_RECIPIENTS = ["mhmmdaqib@gmail.com", "support@mypaklabs.com"];
@@ -1879,7 +1880,6 @@ const handler = async (req: Request): Promise<Response> => {
             { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
           );
         }
-        console.log("User email found:", userData?.user?.email);
         return new Response(
           JSON.stringify({ email: userData?.user?.email || null }),
           { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
@@ -1932,19 +1932,19 @@ const handler = async (req: Request): Promise<Response> => {
             </div>
             <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 16px 16px;">
               <p style="color: #334155; font-size: 16px;">
-                Hello <strong>${patientName}</strong>,
+                Hello <strong>${escapeHtml(patientName)}</strong>,
               </p>
               <p style="color: #334155; font-size: 16px;">
-                Your appointment with <strong>Dr. ${doctorName}</strong> is starting in <strong>${minutesUntil || 5} minutes</strong>!
+                Your appointment with <strong>Dr. ${escapeHtml(doctorName)}</strong> is starting in <strong>${minutesUntil || 5} minutes</strong>!
               </p>
               <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin: 20px 0;">
                 <div style="margin-bottom: 12px;">
                   <p style="margin: 0; color: #64748b; font-size: 14px;">📅 Date</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${appointmentDate}</p>
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${escapeHtml(appointmentDate)}</p>
                 </div>
                 <div style="margin-bottom: 12px;">
                   <p style="margin: 0; color: #64748b; font-size: 14px;">🕐 Time</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${appointmentTime}</p>
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${escapeHtml(appointmentTime)}</p>
                 </div>
                 <div>
                   <p style="margin: 0; color: #64748b; font-size: 14px;">📍 Type</p>
@@ -1977,7 +1977,7 @@ const handler = async (req: Request): Promise<Response> => {
             subject: patientSubject,
             html: patientHtml,
           });
-          console.log("Patient reminder sent to:", patientEmail);
+          console.log("Patient reminder sent");
         } catch (err) {
           console.error("Failed to send patient reminder:", err);
           // Try fallback
@@ -2004,19 +2004,19 @@ const handler = async (req: Request): Promise<Response> => {
             </div>
             <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 16px 16px;">
               <p style="color: #334155; font-size: 16px;">
-                Hello <strong>Dr. ${doctorName}</strong>,
+                Hello <strong>Dr. ${escapeHtml(doctorName)}</strong>,
               </p>
               <p style="color: #334155; font-size: 16px;">
-                Your appointment with <strong>${patientName}</strong> is starting in <strong>${minutesUntil || 5} minutes</strong>!
+                Your appointment with <strong>${escapeHtml(patientName)}</strong> is starting in <strong>${minutesUntil || 5} minutes</strong>!
               </p>
               <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin: 20px 0;">
                 <div style="margin-bottom: 12px;">
                   <p style="margin: 0; color: #64748b; font-size: 14px;">📅 Date</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${appointmentDate}</p>
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${escapeHtml(appointmentDate)}</p>
                 </div>
                 <div style="margin-bottom: 12px;">
                   <p style="margin: 0; color: #64748b; font-size: 14px;">🕐 Time</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${appointmentTime}</p>
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${escapeHtml(appointmentTime)}</p>
                 </div>
                 <div>
                   <p style="margin: 0; color: #64748b; font-size: 14px;">📍 Type</p>
@@ -2049,7 +2049,7 @@ const handler = async (req: Request): Promise<Response> => {
             subject: doctorSubject,
             html: doctorHtml,
           });
-          console.log("Doctor reminder sent to:", doctorEmail);
+          console.log("Doctor reminder sent");
         } catch (err) {
           console.error("Failed to send doctor reminder:", err);
           try {
@@ -2116,11 +2116,14 @@ const handler = async (req: Request): Promise<Response> => {
       console.log("PDF generated successfully");
     }
 
+    // Everything typed by a person is escaped before it goes into an email body.
+    const safe: NotificationRequest = escapeDeep(data);
+
     // Generate admin email content
-    switch (data.type) {
+    switch (safe.type) {
       case "prescription":
         subject = isConfirmation 
-          ? `✅ Prescription Approved - ${data.orderId}`
+          ? `✅ Prescription Approved - ${safe.orderId}`
           : "📋 New Prescription Uploaded - Action Required";
         html = isConfirmation ? `
           <div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
@@ -2129,16 +2132,16 @@ const handler = async (req: Request): Promise<Response> => {
             </div>
             <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 16px 16px;">
               <p style="color: #334155; font-size: 16px; line-height: 1.6;">
-                Prescription for <strong>${data.patientName}</strong> has been approved with ${data.tests?.length || 0} test(s).
+                Prescription for <strong>${safe.patientName}</strong> has been approved with ${safe.tests?.length || 0} test(s).
               </p>
               <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin: 20px 0;">
                 <p style="margin: 0; color: #64748b; font-size: 14px;">Discount ID</p>
-                <p style="margin: 5px 0 0; color: #22c55e; font-size: 18px; font-weight: 600;">${data.orderId}</p>
+                <p style="margin: 5px 0 0; color: #22c55e; font-size: 18px; font-weight: 600;">${safe.orderId}</p>
                 <p style="margin: 15px 0 0; color: #64748b; font-size: 14px;">Lab</p>
-                <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${data.labName || 'N/A'}</p>
-                ${data.totalDiscounted ? `
+                <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${safe.labName || 'N/A'}</p>
+                ${safe.totalDiscounted ? `
                 <p style="margin: 15px 0 0; color: #64748b; font-size: 14px;">Total Payable</p>
-                <p style="margin: 5px 0 0; color: #22c55e; font-size: 18px; font-weight: 600;">Rs. ${data.totalDiscounted.toLocaleString()}</p>
+                <p style="margin: 5px 0 0; color: #22c55e; font-size: 18px; font-weight: 600;">Rs. ${safe.totalDiscounted.toLocaleString()}</p>
                 ` : ''}
               </div>
               <a href="${baseUrl}/admin/prescriptions" 
@@ -2154,16 +2157,16 @@ const handler = async (req: Request): Promise<Response> => {
             </div>
             <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 16px 16px;">
               <p style="color: #334155; font-size: 16px; line-height: 1.6;">
-                <strong>${data.patientName}</strong> has uploaded a new prescription that requires your review.
+                <strong>${safe.patientName}</strong> has uploaded a new prescription that requires your review.
               </p>
               <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin: 20px 0;">
-                ${data.labName ? `
+                ${safe.labName ? `
                 <p style="margin: 0; color: #64748b; font-size: 14px;">Selected Lab</p>
-                <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px; font-weight: 600;">${data.labName}</p>
+                <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px; font-weight: 600;">${safe.labName}</p>
                 ` : ''}
-                ${data.patientPhone ? `
+                ${safe.patientPhone ? `
                 <p style="margin: 15px 0 0; color: #64748b; font-size: 14px;">Patient Phone</p>
-                <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${data.patientPhone}</p>
+                <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${safe.patientPhone}</p>
                 ` : ''}
               </div>
               <a href="${baseUrl}/admin/prescriptions" 
@@ -2176,7 +2179,7 @@ const handler = async (req: Request): Promise<Response> => {
         break;
 
       case "order":
-        subject = `🛒 New Lab Order - ${data.orderId}`;
+        subject = `🛒 New Lab Order - ${safe.orderId}`;
         html = `
           <div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
             <div style="background: linear-gradient(135deg, #22c55e, #10b981); padding: 30px; border-radius: 16px 16px 0 0;">
@@ -2184,16 +2187,16 @@ const handler = async (req: Request): Promise<Response> => {
             </div>
             <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 16px 16px;">
               <p style="color: #334155; font-size: 16px;">
-                <strong>${data.patientName}</strong> has placed a new order for lab tests.
+                <strong>${safe.patientName}</strong> has placed a new order for lab tests.
               </p>
               <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin: 20px 0;">
                 <p style="margin: 0; color: #64748b; font-size: 14px;">Order ID</p>
-                <p style="margin: 5px 0 0; color: #1e293b; font-size: 18px; font-weight: 600;">${data.orderId}</p>
+                <p style="margin: 5px 0 0; color: #1e293b; font-size: 18px; font-weight: 600;">${safe.orderId}</p>
                 <p style="margin: 15px 0 0; color: #64748b; font-size: 14px;">Lab</p>
-                <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${data.labName || 'N/A'}</p>
-                ${data.totalAmount ? `
+                <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${safe.labName || 'N/A'}</p>
+                ${safe.totalAmount ? `
                 <p style="margin: 15px 0 0; color: #64748b; font-size: 14px;">Total Amount</p>
-                <p style="margin: 5px 0 0; color: #22c55e; font-size: 18px; font-weight: 600;">Rs. ${data.totalAmount}</p>
+                <p style="margin: 5px 0 0; color: #22c55e; font-size: 18px; font-weight: 600;">Rs. ${safe.totalAmount}</p>
                 ` : ''}
               </div>
               <a href="${baseUrl}/admin/orders" 
@@ -2207,8 +2210,8 @@ const handler = async (req: Request): Promise<Response> => {
 
       case "doctor_appointment":
         subject = isConfirmation 
-          ? `✅ Appointment Confirmed - ${data.patientName} with Dr. ${data.doctorName}`
-          : `👨‍⚕️ New Doctor Appointment - ${data.patientName}`;
+          ? `✅ Appointment Confirmed - ${safe.patientName} with Dr. ${safe.doctorName}`
+          : `👨‍⚕️ New Doctor Appointment - ${safe.patientName}`;
         html = `
           <div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
             <div style="background: linear-gradient(135deg, ${isConfirmation ? '#22c55e, #10b981' : '#8b5cf6, #6366f1'}); padding: 30px; border-radius: 16px 16px 0 0;">
@@ -2216,24 +2219,24 @@ const handler = async (req: Request): Promise<Response> => {
             </div>
             <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 16px 16px;">
               <p style="color: #334155; font-size: 16px;">
-                ${isConfirmation ? `Appointment for <strong>${data.patientName}</strong> has been confirmed.` : `<strong>${data.patientName}</strong> has booked an appointment.`}
+                ${isConfirmation ? `Appointment for <strong>${safe.patientName}</strong> has been confirmed.` : `<strong>${safe.patientName}</strong> has booked an appointment.`}
               </p>
               <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin: 20px 0;">
                 <div style="margin-bottom: 12px;">
                   <p style="margin: 0; color: #64748b; font-size: 14px;">Doctor</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px; font-weight: 600;">Dr. ${data.doctorName || 'N/A'}</p>
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px; font-weight: 600;">Dr. ${safe.doctorName || 'N/A'}</p>
                 </div>
                 <div style="margin-bottom: 12px;">
                   <p style="margin: 0; color: #64748b; font-size: 14px;">Date & Time</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${data.appointmentDate} at ${data.appointmentTime}</p>
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${safe.appointmentDate} at ${safe.appointmentTime}</p>
                 </div>
                 <div style="margin-bottom: 12px;">
                   <p style="margin: 0; color: #64748b; font-size: 14px;">Consultation Type</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${data.consultationType || 'Physical'}</p>
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${safe.consultationType || 'Physical'}</p>
                 </div>
                 <div>
                   <p style="margin: 0; color: #64748b; font-size: 14px;">Patient Phone</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${data.patientPhone || 'N/A'}</p>
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${safe.patientPhone || 'N/A'}</p>
                 </div>
               </div>
               <a href="${baseUrl}/admin/doctor-appointments" 
@@ -2247,8 +2250,8 @@ const handler = async (req: Request): Promise<Response> => {
 
       case "nurse_booking":
         subject = isConfirmation 
-          ? `✅ Nurse Booking Confirmed - ${data.patientName}`
-          : `👩‍⚕️ New Nurse Booking - ${data.patientName}`;
+          ? `✅ Nurse Booking Confirmed - ${safe.patientName}`
+          : `👩‍⚕️ New Nurse Booking - ${safe.patientName}`;
         html = `
           <div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
             <div style="background: linear-gradient(135deg, ${isConfirmation ? '#22c55e, #10b981' : '#ec4899, #f43f5e'}); padding: 30px; border-radius: 16px 16px 0 0;">
@@ -2256,28 +2259,28 @@ const handler = async (req: Request): Promise<Response> => {
             </div>
             <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 16px 16px;">
               <p style="color: #334155; font-size: 16px;">
-                ${isConfirmation ? `Booking for <strong>${data.patientName}</strong> has been confirmed.` : `<strong>${data.patientName}</strong> has requested a nurse booking.`}
+                ${isConfirmation ? `Booking for <strong>${safe.patientName}</strong> has been confirmed.` : `<strong>${safe.patientName}</strong> has requested a nurse booking.`}
               </p>
               <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin: 20px 0;">
                 <div style="margin-bottom: 12px;">
                   <p style="margin: 0; color: #64748b; font-size: 14px;">Nurse</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px; font-weight: 600;">${data.nurseName || 'N/A'}</p>
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px; font-weight: 600;">${safe.nurseName || 'N/A'}</p>
                 </div>
                 <div style="margin-bottom: 12px;">
                   <p style="margin: 0; color: #64748b; font-size: 14px;">Service Needed</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${data.serviceNeeded || 'N/A'}</p>
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${safe.serviceNeeded || 'N/A'}</p>
                 </div>
                 <div style="margin-bottom: 12px;">
                   <p style="margin: 0; color: #64748b; font-size: 14px;">Preferred Date</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${data.preferredDate || 'N/A'}</p>
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${safe.preferredDate || 'N/A'}</p>
                 </div>
                 <div>
                   <p style="margin: 0; color: #64748b; font-size: 14px;">Patient Phone</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${data.patientPhone || 'N/A'}</p>
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${safe.patientPhone || 'N/A'}</p>
                 </div>
-                ${data.nurseNotes ? `
+                ${safe.nurseNotes ? `
                 <div style="margin-top: 12px; background: #fef3c7; padding: 12px; border-radius: 8px;">
-                  <p style="margin: 0; color: #92400e; font-size: 14px;"><strong>Notes:</strong> ${data.nurseNotes}</p>
+                  <p style="margin: 0; color: #92400e; font-size: 14px;"><strong>Notes:</strong> ${safe.nurseNotes}</p>
                 </div>
                 ` : ''}
               </div>
@@ -2291,9 +2294,9 @@ const handler = async (req: Request): Promise<Response> => {
         break;
 
       case "emergency_request":
-        const urgencyColor = data.urgency === 'critical' ? '#ef4444' : data.urgency === 'within_1_hour' ? '#f97316' : '#3b82f6';
-        const urgencyLabel = data.urgency === 'critical' ? '🚨 CRITICAL' : data.urgency === 'within_1_hour' ? '⏰ URGENT' : '📅 SCHEDULED';
-        subject = `${urgencyLabel} Emergency Nursing Request - ${data.patientName}`;
+        const urgencyColor = safe.urgency === 'critical' ? '#ef4444' : safe.urgency === 'within_1_hour' ? '#f97316' : '#3b82f6';
+        const urgencyLabel = safe.urgency === 'critical' ? '🚨 CRITICAL' : safe.urgency === 'within_1_hour' ? '⏰ URGENT' : '📅 SCHEDULED';
+        subject = `${urgencyLabel} Emergency Nursing Request - ${safe.patientName}`;
         html = `
           <div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
             <div style="background: ${urgencyColor}; padding: 30px; border-radius: 16px 16px 0 0;">
@@ -2301,20 +2304,20 @@ const handler = async (req: Request): Promise<Response> => {
             </div>
             <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 16px 16px;">
               <p style="color: #334155; font-size: 16px;">
-                <strong>${data.patientName}</strong> has submitted an emergency nursing request.
+                <strong>${safe.patientName}</strong> has submitted an emergency nursing request.
               </p>
               <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin: 20px 0;">
                 <div style="margin-bottom: 12px;">
                   <p style="margin: 0; color: #64748b; font-size: 14px;">Location</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px; font-weight: 600;">${data.city || 'N/A'}</p>
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px; font-weight: 600;">${safe.city || 'N/A'}</p>
                 </div>
                 <div style="margin-bottom: 12px;">
                   <p style="margin: 0; color: #64748b; font-size: 14px;">Services Needed</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${data.services?.join(', ') || 'N/A'}</p>
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${safe.services?.join(', ') || 'N/A'}</p>
                 </div>
                 <div>
                   <p style="margin: 0; color: #64748b; font-size: 14px;">Patient Phone</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${data.patientPhone || 'N/A'}</p>
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${safe.patientPhone || 'N/A'}</p>
                 </div>
               </div>
               <a href="${baseUrl}/admin/emergency-requests" 
@@ -2327,7 +2330,7 @@ const handler = async (req: Request): Promise<Response> => {
         break;
 
       case "medicine_order":
-        subject = `💊 New Medicine Order - ${data.orderId}`;
+        subject = `💊 New Medicine Order - ${safe.orderId}`;
         html = `
           <div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
             <div style="background: linear-gradient(135deg, #14b8a6, #0d9488); padding: 30px; border-radius: 16px 16px 0 0;">
@@ -2335,26 +2338,26 @@ const handler = async (req: Request): Promise<Response> => {
             </div>
             <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 16px 16px;">
               <p style="color: #334155; font-size: 16px;">
-                <strong>${data.patientName}</strong> has placed a medicine order.
+                <strong>${safe.patientName}</strong> has placed a medicine order.
               </p>
               <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin: 20px 0;">
                 <div style="margin-bottom: 12px;">
                   <p style="margin: 0; color: #64748b; font-size: 14px;">Order ID</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 18px; font-weight: 600;">${data.orderId}</p>
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 18px; font-weight: 600;">${safe.orderId}</p>
                 </div>
                 <div style="margin-bottom: 12px;">
                   <p style="margin: 0; color: #64748b; font-size: 14px;">Pharmacy</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${data.pharmacyName || 'N/A'}</p>
-                  ${data.pharmacyPhone ? `<p style="margin: 5px 0 0; color: #14b8a6; font-size: 14px;">📞 ${data.pharmacyPhone}</p>` : ''}
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${safe.pharmacyName || 'N/A'}</p>
+                  ${safe.pharmacyPhone ? `<p style="margin: 5px 0 0; color: #14b8a6; font-size: 14px;">📞 ${safe.pharmacyPhone}</p>` : ''}
                 </div>
                 <div style="margin-bottom: 12px;">
                   <p style="margin: 0; color: #64748b; font-size: 14px;">Patient Phone</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${data.patientPhone || 'N/A'}</p>
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 16px;">${safe.patientPhone || 'N/A'}</p>
                 </div>
-                ${data.deliveryAddress ? `
+                ${safe.deliveryAddress ? `
                 <div>
                   <p style="margin: 0; color: #64748b; font-size: 14px;">📍 Delivery Address</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 14px;">${data.deliveryAddress}</p>
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 14px;">${safe.deliveryAddress}</p>
                 </div>
                 ` : ''}
               </div>
@@ -2368,7 +2371,7 @@ const handler = async (req: Request): Promise<Response> => {
         break;
 
       case "commission_payment":
-        subject = `💰 New Commission Payment Submitted - ${data.nurseName || data.patientName}`;
+        subject = `💰 New Commission Payment Submitted - ${safe.nurseName || safe.patientName}`;
         html = `
           <div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
             <div style="background: linear-gradient(135deg, #8b5cf6, #7c3aed); padding: 30px; border-radius: 16px 16px 0 0;">
@@ -2376,16 +2379,16 @@ const handler = async (req: Request): Promise<Response> => {
             </div>
             <div style="background: #f8fafc; padding: 30px; border-radius: 0 0 16px 16px;">
               <p style="color: #334155; font-size: 16px;">
-                <strong>${data.nurseName || data.patientName}</strong> has submitted a commission payment for review.
+                <strong>${safe.nurseName || safe.patientName}</strong> has submitted a commission payment for review.
               </p>
               <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin: 20px 0;">
                 <div style="margin-bottom: 12px;">
                   <p style="margin: 0; color: #64748b; font-size: 14px;">Nurse Name</p>
-                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 18px; font-weight: 600;">${data.nurseName || data.patientName}</p>
+                  <p style="margin: 5px 0 0; color: #1e293b; font-size: 18px; font-weight: 600;">${safe.nurseName || safe.patientName}</p>
                 </div>
                 <div style="margin-bottom: 12px;">
                   <p style="margin: 0; color: #64748b; font-size: 14px;">Payment Amount</p>
-                  <p style="margin: 5px 0 0; color: #10b981; font-size: 20px; font-weight: 700;">Rs. ${data.amount?.toLocaleString() || '0'}</p>
+                  <p style="margin: 5px 0 0; color: #10b981; font-size: 20px; font-weight: 700;">Rs. ${safe.amount?.toLocaleString() || '0'}</p>
                 </div>
                 <div style="margin-bottom: 12px;">
                   <p style="margin: 0; color: #64748b; font-size: 14px;">Submitted At</p>
@@ -2407,8 +2410,10 @@ const handler = async (req: Request): Promise<Response> => {
         break;
 
       default:
-        throw new Error(`Unknown notification type: ${data.type}`);
+        throw new Error(`Unknown notification type: ${safe.type}`);
     }
+
+    subject = unescapeHtml(subject);
 
     // Add footer to all admin emails
     html = html.replace('</div>\n          </div>', `
@@ -2502,14 +2507,13 @@ const handler = async (req: Request): Promise<Response> => {
     };
 
     // ===== SEND ADMIN NOTIFICATION =====
-    console.log("Sending admin email to:", data.adminEmail);
     const adminSend = await sendWithFallback({
       to: [data.adminEmail],
       subject,
       html,
       attachments,
     });
-    console.log("Admin notification email sent:", adminSend);
+    console.log("Admin notification email sent:", !(adminSend?.fallback?.error || adminSend?.primary?.error));
 
     // Add delay before next email to avoid rate limiting
     await delay(600);
@@ -2523,13 +2527,11 @@ const handler = async (req: Request): Promise<Response> => {
         const doctorEmail = await getProviderEmail("doctor", data.doctorId);
         if (doctorEmail) {
           providerEmails.push(doctorEmail);
-          console.log("Doctor email found:", doctorEmail);
         }
       } else if (data.type === "nurse_booking" && data.nurseId) {
         const nurseEmail = await getProviderEmail("nurse", data.nurseId);
         if (nurseEmail) {
           providerEmails.push(nurseEmail);
-          console.log("Nurse email found:", nurseEmail);
         }
       } else if (data.type === "emergency_request") {
         const nursesEmails = await getApprovedNursesEmails();
@@ -2539,20 +2541,19 @@ const handler = async (req: Request): Promise<Response> => {
         const pharmacyEmail = await getProviderEmail("pharmacy", data.storeId);
         if (pharmacyEmail) {
           providerEmails.push(pharmacyEmail);
-          console.log("Pharmacy email found:", pharmacyEmail);
         }
       }
 
       if (providerEmails.length > 0) {
-        const providerEmailContent = generateProviderNotificationHtml(data, data.type);
+        const providerEmailContent = generateProviderNotificationHtml(escapeDeep(data), data.type);
         if (providerEmailContent) {
-          console.log("Sending provider notification to:", providerEmails);
+          console.log("Sending provider notification to", providerEmails.length, "recipient(s)");
           providerSend = await sendWithFallback({
             to: providerEmails,
-            subject: providerEmailContent.subject,
+            subject: unescapeHtml(providerEmailContent.subject),
             html: providerEmailContent.html,
           });
-          console.log("Provider notification email sent:", providerSend);
+          console.log("Provider notification email sent:", !(providerSend?.fallback?.error || providerSend?.primary?.error));
           // Add delay before next email
           await delay(600);
         }
@@ -2562,16 +2563,15 @@ const handler = async (req: Request): Promise<Response> => {
     // ===== SEND CUSTOMER CONFIRMATION EMAIL =====
     let customerSend: any = null;
     if (data.patientEmail) {
-      const customerEmail = generateCustomerConfirmationHtml(data);
+      const customerEmail = generateCustomerConfirmationHtml(escapeDeep(data));
       if (customerEmail) {
-        console.log("Sending customer confirmation email to:", data.patientEmail);
         customerSend = await sendWithFallback({
           to: [data.patientEmail],
-          subject: customerEmail.subject,
+          subject: unescapeHtml(customerEmail.subject),
           html: customerEmail.html,
           attachments,
         });
-        console.log("Customer confirmation email sent:", customerSend);
+        console.log("Customer confirmation email sent:", !(customerSend?.fallback?.error || customerSend?.primary?.error));
       }
     }
 

@@ -181,11 +181,10 @@ export const NotificationProvider = ({ children }: NotificationProviderProps) =>
 
   const handleNewEmergencyRequest = useCallback((request: any) => {
     try {
-      console.log('handleNewEmergencyRequest called:', request);
       
       // Validate request data - prevent crashes from missing data
       if (!request || !request.id) {
-        console.warn('Invalid emergency request data received:', request);
+        console.warn('Invalid emergency request data received');
         return;
       }
       
@@ -262,7 +261,6 @@ export const NotificationProvider = ({ children }: NotificationProviderProps) =>
         patientOfferPrice: request.patient_offer_price || null,
       };
 
-      console.log('Adding flash notification:', notification);
       setPendingNotifications((prev) => {
         // Don't add duplicate notifications
         if (prev.some((n) => n.id === notification.id)) return prev;
@@ -299,7 +297,6 @@ export const NotificationProvider = ({ children }: NotificationProviderProps) =>
             table: 'emergency_nursing_requests',
           },
           (payload) => {
-            console.log('New emergency request received:', payload);
             try {
               handleNewEmergencyRequest(payload.new);
             } catch (err) {

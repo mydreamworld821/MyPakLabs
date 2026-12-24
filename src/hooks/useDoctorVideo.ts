@@ -1,4 +1,5 @@
- import { useState, useEffect } from "react";
+ import { invokeFunction } from "@/lib/invokeFunction";
+import { useState, useEffect } from "react";
  import { supabase } from "@/integrations/supabase/client";
  import { useAuth } from "@/contexts/AuthContext";
  import { toast } from "sonner";
@@ -223,19 +224,14 @@
      if (!video) return;
  
      try {
-       // Call the RPC function to increment view
-       await supabase.rpc("increment_video_view", { video_uuid: video.id });
+       // The backend counts each visitor once a day.
+       const { data } = await invokeFunction("count-event", { body: { kind: "video_view", id: video.id } });
  
-       // Optionally track detailed view
-       await supabase.from("doctor_video_views").insert({
-         video_id: video.id,
-         user_id: user?.id || null,
-       });
- 
-       // Update local state
-       setVideo((prev) =>
-         prev ? { ...prev, views_count: prev.views_count + 1 } : null
-       );
+       if (data?.counted) {
+         setVideo((prev) =>
+           prev ? { ...prev, views_count: prev.views_count + 1 } : null
+         );
+       }
      } catch (error) {
        console.error("Error tracking view:", error);
      }

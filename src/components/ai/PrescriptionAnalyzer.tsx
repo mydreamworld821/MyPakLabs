@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Loader2, Upload, Pill, AlertCircle, CheckCircle, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { invokeFunction } from "@/lib/invokeFunction";
 
 interface Medicine {
   name: string;
@@ -82,7 +83,7 @@ export function PrescriptionAnalyzer() {
       setIsAnalyzing(true);
 
       // Analyze the prescription
-      const { data, error } = await supabase.functions.invoke("analyze-prescription", {
+      const { data, error } = await invokeFunction("analyze-prescription", {
         body: { imageUrl: urlData.publicUrl },
       });
 

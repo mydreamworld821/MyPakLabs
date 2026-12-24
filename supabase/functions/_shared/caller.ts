@@ -156,14 +156,20 @@ export async function emailOfUser(admin: Admin, userId: string): Promise<string 
   return data?.user?.email ?? null;
 }
 
-/** The only address a customer copy may go to: the caller's own, or a patient the caller serves. */
+/** The only address a customer copy may go to: the caller's own, or the stored address of a patient the caller serves. */
 export async function resolveCustomerEmail(
   admin: Admin,
   caller: Caller,
   body: { patientEmail?: unknown; patientUserId?: unknown },
 ): Promise<string | undefined> {
   const requested = typeof body.patientEmail === "string" ? body.patientEmail.trim().toLowerCase() : "";
-  if (caller.isStaff) return isEmail(requested) ? requested : undefined;
+  if (caller.isStaff) {
+    // Staff confirmations go only to the patient's own account address, never to a typed-in one.
+    if (!isUuid(body.patientUserId)) return undefined;
+    const stored = (await emailOfUser(admin, body.patientUserId))?.toLowerCase();
+    if (!stored || !isEmail(stored)) return undefined;
+    return !requested || requested === stored ? stored : undefined;
+  }
   if (requested && caller.email && requested === caller.email) return caller.email;
   if (isUuid(body.patientUserId) && await isProviderOfPatient(admin, caller.uid, body.patientUserId)) {
     return (await emailOfUser(admin, body.patientUserId)) ?? undefined;

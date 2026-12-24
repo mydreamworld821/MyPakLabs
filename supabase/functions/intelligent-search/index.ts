@@ -1,5 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.89.0";
+import { authenticate } from "../_shared/caller.ts";
+import { basicKeywords, CATEGORIES, cleanTerms } from "./terms.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -43,18 +45,15 @@ serve(async (req) => {
   }
 
   try {
-    const { query, city }: SearchRequest = await req.json();
-    
-    if (!query || query.trim().length < 2) {
+    const body = (await req.json().catch(() => null)) as Partial<SearchRequest> | null;
+    const query = typeof body?.query === "string" ? body.query.trim().slice(0, 120) : "";
+    const city = typeof body?.city === "string" ? body.city.trim().slice(0, 80) : undefined;
+
+    if (query.length < 2) {
       return new Response(
         JSON.stringify({ error: "Query must be at least 2 characters" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
-    }
-
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) {
-      throw new Error("LOVABLE_API_KEY is not configured");
     }
 
     // Initialize Supabase client
@@ -62,104 +61,125 @@ serve(async (req) => {
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // Step 1: Use AI to understand intent and expand query
-    const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        messages: [
-          {
-            role: "system",
-            content: `You are a medical search query analyzer for a Pakistani healthcare platform. Your job is to:
-1. Understand user intent (are they looking for doctors, tests, hospitals, nurses, surgeries?)
-2. Expand the query with medical synonyms and related terms
-3. Handle typos, abbreviations, and layman terms
-4. Translate Urdu/Roman Urdu medical terms to English equivalents
+    const basic: ExpandedQuery = {
+      intent: "general",
+      expanded_keywords: basicKeywords(query),
+      categories_to_search: CATEGORIES,
+      original_query: query,
+    };
+    let expandedQuery: ExpandedQuery = basic;
 
-MEDICAL SYNONYM MAPPINGS (use these):
-- heart doctor, heart specialist, dil ka doctor → cardiologist
-- skin doctor, skin specialist → dermatologist  
-- child doctor, bachon ka doctor → pediatrician
-- bone doctor, haddi wala doctor → orthopedic
-- sugar doctor, diabetes specialist → endocrinologist, diabetologist
-- brain doctor, dimagh ka doctor → neurologist
-- women doctor, lady doctor → gynecologist
-- eye doctor → ophthalmologist
-- teeth doctor → dentist
-- chest doctor, lungs doctor → pulmonologist
-- stomach doctor, pet ka doctor → gastroenterologist
-- kidney doctor, gurde ka doctor → nephrologist
-- heart pain, chest pain → angina, cardiac, cardiology
-- sugar test, diabetes test → HbA1c, fasting blood sugar, random blood sugar, glucose
-- blood test → CBC, complete blood count, hemoglobin
-- liver test → LFT, liver function test, ALT, AST
-- kidney test → KFT, kidney function test, creatinine, urea
-- thyroid test → TSH, T3, T4, thyroid profile
-- bp medicine, blood pressure → hypertension, antihypertensive
-- nurse, nursing → home nursing, patient care, caregiver
-- cbc → complete blood count
-- ecg → electrocardiogram
-- mri → magnetic resonance imaging
-- ct scan → computed tomography
+    // The paid AI understanding is only for signed-in people; visitors get the built-in phrases.
+    const caller = await authenticate(req);
+    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
+    if (caller && LOVABLE_API_KEY) {
+      // Step 1: Use AI to understand intent and expand query
+      const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${LOVABLE_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "google/gemini-3-flash-preview",
+          messages: [
+            {
+              role: "system",
+              content: `You are a medical search query analyzer for a Pakistani healthcare platform. Your job is to:
+  1. Understand user intent (are they looking for doctors, tests, hospitals, nurses, surgeries?)
+  2. Expand the query with medical synonyms and related terms
+  3. Handle typos, abbreviations, and layman terms
+  4. Translate Urdu/Roman Urdu medical terms to English equivalents
 
-Return ONLY valid JSON (no markdown, no backticks) in this exact format:
-{
-  "intent": "doctor|test|hospital|nurse|surgery|general",
-  "expanded_keywords": ["keyword1", "keyword2", "..."],
-  "categories_to_search": ["doctors", "specializations", "labs_tests", "hospitals", "nurses", "surgeries"],
-  "original_query": "the original query"
-}`
-          },
-          {
-            role: "user",
-            content: `Analyze this medical search query and expand it: "${query}"`
-          }
-        ],
-        max_tokens: 500,
-        temperature: 0.3,
-      }),
-    });
+  MEDICAL SYNONYM MAPPINGS (use these):
+  - heart doctor, heart specialist, dil ka doctor → cardiologist
+  - skin doctor, skin specialist → dermatologist  
+  - child doctor, bachon ka doctor → pediatrician
+  - bone doctor, haddi wala doctor → orthopedic
+  - sugar doctor, diabetes specialist → endocrinologist, diabetologist
+  - brain doctor, dimagh ka doctor → neurologist
+  - women doctor, lady doctor → gynecologist
+  - eye doctor → ophthalmologist
+  - teeth doctor → dentist
+  - chest doctor, lungs doctor → pulmonologist
+  - stomach doctor, pet ka doctor → gastroenterologist
+  - kidney doctor, gurde ka doctor → nephrologist
+  - heart pain, chest pain → angina, cardiac, cardiology
+  - sugar test, diabetes test → HbA1c, fasting blood sugar, random blood sugar, glucose
+  - blood test → CBC, complete blood count, hemoglobin
+  - liver test → LFT, liver function test, ALT, AST
+  - kidney test → KFT, kidney function test, creatinine, urea
+  - thyroid test → TSH, T3, T4, thyroid profile
+  - bp medicine, blood pressure → hypertension, antihypertensive
+  - nurse, nursing → home nursing, patient care, caregiver
+  - cbc → complete blood count
+  - ecg → electrocardiogram
+  - mri → magnetic resonance imaging
+  - ct scan → computed tomography
 
-    if (!aiResponse.ok) {
-      if (aiResponse.status === 429) {
-        return new Response(
-          JSON.stringify({ error: "Rate limit exceeded. Please try again later." }),
-          { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
+  Return ONLY valid JSON (no markdown, no backticks) in this exact format:
+  {
+    "intent": "doctor|test|hospital|nurse|surgery|general",
+    "expanded_keywords": ["keyword1", "keyword2", "..."],
+    "categories_to_search": ["doctors", "specializations", "labs_tests", "hospitals", "nurses", "surgeries"],
+    "original_query": "the original query"
+  }`
+            },
+            {
+              role: "user",
+              content: `Analyze this medical search query and expand it: ${JSON.stringify(query)}`
+            }
+          ],
+          max_tokens: 500,
+          temperature: 0.3,
+        }),
+      });
+
+      if (!aiResponse.ok) {
+        if (aiResponse.status === 429) {
+          return new Response(
+            JSON.stringify({ error: "Rate limit exceeded. Please try again later." }),
+            { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+        if (aiResponse.status === 402) {
+          return new Response(
+            JSON.stringify({ error: "AI credits exhausted. Please contact support." }),
+            { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+        throw new Error(`AI gateway error: ${aiResponse.status}`);
       }
-      if (aiResponse.status === 402) {
-        return new Response(
-          JSON.stringify({ error: "AI credits exhausted. Please contact support." }),
-          { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-      throw new Error(`AI gateway error: ${aiResponse.status}`);
-    }
 
-    const aiData = await aiResponse.json();
-    let expandedQuery: ExpandedQuery;
+      const aiData = await aiResponse.json();
     
-    try {
-      const content = aiData.choices[0]?.message?.content || "";
-      // Clean up the response - remove markdown code blocks if present
-      const cleanContent = content.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
-      expandedQuery = JSON.parse(cleanContent);
-    } catch (parseError) {
-      console.error("Failed to parse AI response:", aiData.choices[0]?.message?.content);
-      // Fallback to basic query expansion
-      expandedQuery = {
-        intent: "general",
-        expanded_keywords: [query.toLowerCase()],
-        categories_to_search: ["doctors", "specializations", "labs_tests", "hospitals", "nurses", "surgeries"],
-        original_query: query
-      };
+      try {
+        const content = aiData.choices[0]?.message?.content || "";
+        // Clean up the response - remove markdown code blocks if present
+        const cleanContent = content.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+        expandedQuery = JSON.parse(cleanContent);
+      } catch {
+        // The AI answer could not be read: fall back to the built-in phrases.
+        expandedQuery = basic;
+      }
     }
 
-    console.log("Expanded query:", JSON.stringify(expandedQuery));
+    // Whatever produced them, search words are cleaned before they are used in a database filter.
+    const cleaned = cleanTerms(expandedQuery?.expanded_keywords);
+    expandedQuery = {
+      intent: typeof expandedQuery?.intent === "string" ? expandedQuery.intent.slice(0, 20) : "general",
+      expanded_keywords: cleaned.length ? cleaned : basic.expanded_keywords,
+      categories_to_search: Array.isArray(expandedQuery?.categories_to_search)
+        ? expandedQuery.categories_to_search.filter((name) => CATEGORIES.includes(name))
+        : CATEGORIES,
+      original_query: query,
+    };
+    if (expandedQuery.expanded_keywords.length === 0) {
+      return new Response(
+        JSON.stringify({ intent: "general", expanded_keywords: [], total_results: 0, results: { doctors: [], labs_tests: [], hospitals: [], specializations: [], surgeries: [], nurses: [] } }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     // Step 2: Search all relevant tables with expanded keywords
     const results: CategorizedResults = {

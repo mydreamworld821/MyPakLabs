@@ -64,3 +64,7 @@ export function memberAlert(input: Record<string, string> | undefined): Alert | 
       return null;
   }
 }
+
+/** A link inside this app ("/my-bookings"), or null when it points anywhere else. */
+export const appPath = (url: unknown): string | null =>
+  typeof url === "string" && url.length <= 300 && /^\/(?![\/\\])[^\s\\]*$/.test(url) ? url : null;

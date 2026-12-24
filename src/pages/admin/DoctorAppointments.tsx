@@ -212,6 +212,7 @@ const AdminDoctorAppointments = () => {
           patientName: patientProfile?.full_name || selectedAppointment.profiles?.full_name || 'Patient',
           patientPhone: patientProfile?.phone || selectedAppointment.profiles?.phone || undefined,
           patientEmail: patientEmail || undefined,
+          patientUserId: selectedAppointment.patient_id || undefined,
           patientAge: patientProfile?.age || undefined,
           patientGender: patientProfile?.gender || undefined,
           patientCity: patientProfile?.city || undefined,

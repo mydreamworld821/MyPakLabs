@@ -9,7 +9,7 @@ export const FIREBASE_TABLES = new Set([
 /** Everything the admin panel manages in Lovable Cloud. */
 export const ADMIN_TABLES = new Set([
   "labs", "lab_tests", "tests", "health_packages", "package_tests",
-  "doctors", "doctor_specializations", "doctor_practice_locations", "doctor_profile_videos",
+  "doctors", "doctor_review_notes", "doctor_specializations", "doctor_practice_locations", "doctor_profile_videos",
   "hospitals", "hospital_doctors", "nurses", "nurse_hospitals", "medical_stores",
   "surgeries", "surgery_inquiries", "partners", "reviews", "review_replies",
   "health_posts", "health_post_comments", "cities", "provinces",

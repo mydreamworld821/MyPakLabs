@@ -41,9 +41,14 @@ serve(async (req) => {
       );
     }
 
-    const { filePath, bucket = 'prescriptions', expiresIn = 3600 } = await req.json();
+    const body = await req.json().catch(() => null);
+    const filePath = typeof body?.filePath === 'string' ? body.filePath : '';
+    // Links are only issued for prescriptions and stop working after a few minutes.
+    const bucket = 'prescriptions';
+    const requested = Number(body?.expiresIn);
+    const expiresIn = Number.isFinite(requested) ? Math.min(Math.max(Math.round(requested), 60), 300) : 300;
 
-    if (!filePath) {
+    if (!filePath || filePath.length > 500 || filePath.includes('..')) {
       console.error('No file path provided');
       return new Response(
         JSON.stringify({ error: 'File path is required' }),

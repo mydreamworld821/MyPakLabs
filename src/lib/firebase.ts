@@ -115,7 +115,6 @@ export const onForegroundMessage = (callback: (payload: any) => void) => {
   if (!fcmMessaging) return () => {};
 
   return onMessage(fcmMessaging, (payload) => {
-    console.log("Foreground message received:", payload);
     callback(payload);
   });
 };

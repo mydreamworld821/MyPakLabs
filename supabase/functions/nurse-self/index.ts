@@ -80,6 +80,7 @@ Deno.serve(async (req) => {
     }
 
     if (input.action === "update") {
+      if (nurse.status === "suspended") return json({ error: "Your profile is suspended." }, 403);
       const { error } = await admin.from("nurses").update(input.patch).eq("id", nurse.id);
       if (error) return json({ error: error.message }, 400);
       return json({ ok: true });

@@ -142,10 +142,15 @@ const AdminDoctors = () => {
 
   const handleViewDoctor = async (doctor: Doctor) => {
     setSelectedDoctor(doctor);
-    setAdminNotes(doctor.admin_notes || "");
+    setAdminNotes("");
     setDocumentUrls({});
     setIsViewDialogOpen(true);
-    await loadDocumentUrls(doctor);
+    // Review notes are kept apart from the public profile, for staff only.
+    const [{ data: note }] = await Promise.all([
+      adminDb.from("doctor_review_notes").select("admin_notes").eq("doctor_id", doctor.id).maybeSingle(),
+      loadDocumentUrls(doctor),
+    ]);
+    setAdminNotes(note?.admin_notes || "");
   };
 
   const handleStatusUpdate = async (doctorId: string, newStatus: string) => {
@@ -154,12 +159,15 @@ const AdminDoctors = () => {
         .from("doctors")
         .update({
           status: newStatus,
-          admin_notes: adminNotes || null,
           reviewed_at: new Date().toISOString(),
         })
         .eq("id", doctorId);
 
       if (error) throw error;
+      const { error: noteError } = await adminDb
+        .from("doctor_review_notes")
+        .upsert({ doctor_id: doctorId, admin_notes: adminNotes || null, updated_at: new Date().toISOString() });
+      if (noteError) throw noteError;
       toast.success(`Doctor ${newStatus}`);
       setIsViewDialogOpen(false);
       setAdminNotes("");

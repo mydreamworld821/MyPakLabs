@@ -1,3 +1,4 @@
+import { googleMapsLink } from "@/lib/safeLinks";
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Navbar from "@/components/layout/Navbar";
@@ -75,8 +76,9 @@ const PharmacyDetail = () => {
   };
 
   const openGoogleMaps = () => {
-    if (store?.google_maps_url) {
-      window.open(store.google_maps_url, "_blank");
+    const mapsLink = googleMapsLink(store?.google_maps_url);
+    if (mapsLink) {
+      window.open(mapsLink, "_blank", "noopener,noreferrer");
     } else if (store?.location_lat && store?.location_lng) {
       window.open(`https://www.google.com/maps/dir/?api=1&destination=${store.location_lat},${store.location_lng}`, "_blank");
     } else {

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { invokeFunction } from "@/lib/invokeFunction";
 import { Download, Share2, Star, Shield, Zap, CheckCircle, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -41,7 +42,8 @@ const DownloadApp = () => {
 
   const handleDownload = async () => {
     if (!version) return;
-    await supabase.rpc("increment_download_count" as any, { version_id: version.id });
+    // The backend counts each visitor once a day.
+    void invokeFunction("count-event", { body: { kind: "app_download", id: version.id } });
     window.open(version.file_url, "_blank");
   };
 

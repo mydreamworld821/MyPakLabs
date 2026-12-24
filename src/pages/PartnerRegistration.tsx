@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
+import { uploadPublicFile } from "@/lib/firebaseFiles";
 import { toast } from "sonner";
 import { Loader2, Upload, Building2, CheckCircle, Image } from "lucide-react";
 
@@ -72,20 +73,8 @@ const PartnerRegistration = () => {
       reader.onloadend = () => setLogoPreview(reader.result as string);
       reader.readAsDataURL(file);
 
-      // Upload to Supabase
       const fileName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, "")}`;
-      const { data, error } = await supabase.storage
-        .from("partner-logos")
-        .upload(fileName, file);
-
-      if (error) throw error;
-
-      // Get public URL
-      const { data: urlData } = supabase.storage
-        .from("partner-logos")
-        .getPublicUrl(data.path);
-
-      setLogoUrl(urlData.publicUrl);
+      setLogoUrl(await uploadPublicFile("partner-logos", fileName, file));
       toast.success("Logo uploaded successfully");
     } catch (error: any) {
       console.error("Upload error:", error);

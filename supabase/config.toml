@@ -19,3 +19,9 @@ verify_jwt = false
 
 [functions.push-notify]
 verify_jwt = false
+
+[functions.count-event]
+verify_jwt = false
+
+[functions.analyze-prescription]
+verify_jwt = false

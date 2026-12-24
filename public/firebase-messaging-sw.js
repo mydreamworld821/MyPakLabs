@@ -58,7 +58,7 @@ const CHANNELS = {
 
 // Handle background messages (data-only payloads)
 messaging.onBackgroundMessage((payload) => {
-  console.log('Background message received:', payload);
+  console.log('Background message received');
   
   // Extract data from data-only payload
   const data = payload.data || {};
@@ -77,7 +77,7 @@ messaging.onBackgroundMessage((payload) => {
     tag: `${channel.tag}-${data.entityId || Date.now()}`,
     data: {
       ...data,
-      url: data.url || getDefaultUrl(type, data),
+      url: appPath(data.url) || getDefaultUrl(type, data),
     },
     requireInteraction: channel.requireInteraction,
     vibrate: channel.vibrate,
@@ -104,9 +104,12 @@ function getDefaultUrl(type, data) {
   }
 }
 
+// A tap may only open a page of this app, never another site.
+const appPath = (value) =>
+  typeof value === 'string' && /^\/(?![/\\])[^\s\\]*$/.test(value) ? value : null;
+
 // Handle notification click
 self.addEventListener('notificationclick', (event) => {
-  console.log('Notification clicked:', event);
   event.notification.close();
   
   const action = event.action;
@@ -133,14 +136,14 @@ self.addEventListener('notificationclick', (event) => {
   }
   
   // Determine URL to open
-  let urlToOpen = data.url || '/';
+  let urlToOpen = appPath(data.url) || '/';
   
   if (action === 'accept' && data.requestId) {
     urlToOpen = `/nurse-emergency-feed?requestId=${data.requestId}&action=accept`;
   } else if (action === 'reply' && data.roomId) {
     urlToOpen = `/chat/${data.roomId}`;
   } else if (action === 'view') {
-    urlToOpen = data.url || getDefaultUrl(type, data);
+    urlToOpen = appPath(data.url) || getDefaultUrl(type, data);
   }
   
   event.waitUntil(
@@ -176,7 +179,6 @@ self.addEventListener('notificationclose', (event) => {
 
 // Handle messages from the main app
 self.addEventListener('message', (event) => {
-  console.log('Service worker received message:', event.data);
   
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();

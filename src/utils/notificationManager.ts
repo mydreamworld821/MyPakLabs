@@ -1,3 +1,4 @@
+import { appPath } from "@/lib/safeLinks";
 /**
  * Unified Notification Manager
  * 
@@ -247,8 +248,9 @@ export const showLocalNotification = async (payload: UnifiedNotificationPayload)
           break;
       }
       
-      if (payload.data?.url) {
-        url = payload.data.url;
+      // A notification may only open a page of this app.
+      if (payload.data?.url && appPath(payload.data.url) !== '/') {
+        url = appPath(payload.data.url);
       }
       
       window.location.href = url;

@@ -1,4 +1,21 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { authenticate } from "../_shared/caller.ts";
+
+/** Only pictures kept in this app's own file storage, or sent inline, may be analysed. */
+const isOwnImage = (value: unknown): value is string => {
+  if (typeof value !== "string" || value.length > 12_000_000) return false;
+  if (/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(value)) return true;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password) return false;
+    const backend = new URL(Deno.env.get("SUPABASE_URL")!);
+    if (url.host === backend.host) return url.pathname.startsWith("/storage/v1/object/");
+    return url.host === "firebasestorage.googleapis.com" &&
+      url.pathname.startsWith("/v0/b/mypaklabs-4e035.firebasestorage.app/o/");
+  } catch {
+    return false;
+  }
+};
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -11,11 +28,20 @@ serve(async (req) => {
   }
 
   try {
-    const { imageUrl } = await req.json();
-    
-    if (!imageUrl) {
+    // Only signed-in people may use the paid analysis.
+    const caller = await authenticate(req);
+    if (!caller) {
       return new Response(
-        JSON.stringify({ error: "Image URL is required" }),
+        JSON.stringify({ error: "Please sign in first." }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const { imageUrl } = (await req.json().catch(() => null)) ?? {};
+
+    if (!isOwnImage(imageUrl)) {
+      return new Response(
+        JSON.stringify({ error: "Upload the prescription picture in the app first." }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }

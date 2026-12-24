@@ -1,3 +1,4 @@
+import { auth } from "@/lib/firebase";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { Input } from "@/components/ui/input";
@@ -259,13 +260,15 @@ const GlobalSearch = ({ className, position = 'inline', externalOpen, onOpenChan
   const performIntelligentSearch = async (query: string) => {
     setLoading(true);
     try {
+      const token = await auth.currentUser?.getIdToken().catch(() => undefined);
       const response = await fetch(
         `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/intelligent-search`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+            apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+            Authorization: `Bearer ${token ?? import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
           },
           body: JSON.stringify({
             query,

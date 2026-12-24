@@ -1,5 +1,5 @@
 import { invokeFunction } from "@/lib/invokeFunction";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
@@ -48,13 +48,19 @@ import {
   AlertTriangle,
   Bell,
   BellOff,
-  Wallet
+  Wallet,
+  CalendarPlus
 } from "lucide-react";
 import { useNurseWallet } from "@/hooks/useNurseWallet";
 import { NurseWalletCard } from "@/components/nurse/NurseWalletCard";
 import { NurseWalletTransactions } from "@/components/nurse/NurseWalletTransactions";
 import { NurseCommissionPaymentSection } from "@/components/nurse/NurseCommissionPayment";
 import { format } from "date-fns";
+import { useQueryClient } from "@tanstack/react-query";
+import { fdb, watchRows } from "@/lib/firestoreDb";
+import { nurseSelf } from "@/lib/nurseSelf";
+import { dueReminders, googleCalendarUrl, visitDay, visitStart } from "@/lib/visits";
+import { playNotificationSound } from "@/utils/notificationSound";
 
 interface Nurse {
   id: string;
@@ -95,6 +101,12 @@ interface Booking {
   status: string;
   nurse_notes: string | null;
   created_at: string;
+  unique_id?: string | null;
+  group_id?: string | null;
+  visit_number?: number;
+  total_visits?: number;
+  offered_price?: number;
+  offer_total?: number;
 }
 
 interface ActiveEmergencyJob {
@@ -204,6 +216,18 @@ const NurseWalletSection = () => {
   );
 };
 
+/** Visits booked together share a group; older single bookings stand alone. */
+const groupKey = (booking: { id: string; group_id?: string | null }) => booking.group_id || booking.id;
+
+const calendarLink = (booking: any) =>
+  googleCalendarUrl({
+    title: `Home visit: ${booking.patient_name} (${booking.service_needed})`,
+    date: booking.preferred_date,
+    time: booking.preferred_time,
+    details: `Patient: ${booking.patient_name}\nPhone: ${booking.patient_phone}${booking.notes ? `\nNotes: ${booking.notes}` : ""}${booking.unique_id ? `\nBooking: ${booking.unique_id}` : ""}`,
+    location: booking.patient_address || undefined,
+  });
+
 const NurseDashboard = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -215,6 +239,9 @@ const NurseDashboard = () => {
   const [activeTab, setActiveTab] = useState("profile");
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [bookingNotes, setBookingNotes] = useState("");
+  const [busyGroup, setBusyGroup] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const knownRequests = useRef<Set<string> | null>(null);
   
   // Editable form data
   const [formData, setFormData] = useState({
@@ -279,20 +306,15 @@ const NurseDashboard = () => {
     if (!user) return;
     
     try {
-      const { data, error } = await supabase
-        .from("nurses")
-        .select("*")
-        .eq("user_id", user.id)
-        .single();
+      const { data: own, error } = await nurseSelf({ action: "get" });
+      if (error) throw error;
+      const data = own?.nurse;
 
-      if (error) {
-        if (error.code === "PGRST116") {
-          // No nurse profile found
-          toast.error("You don't have a nurse profile. Please register first.");
-          navigate("/nurse-register");
-          return;
-        }
-        throw error;
+      if (!data) {
+        // No nurse profile found for this Google account
+        toast.error("You don't have a nurse profile. Please register first.");
+        navigate("/nurse-register");
+        return;
       }
 
       if (data.status !== "approved") {
@@ -325,26 +347,61 @@ const NurseDashboard = () => {
     if (!user) return;
 
     try {
-      const { data: nurseData } = await supabase
-        .from("nurses")
-        .select("id")
-        .eq("user_id", user.id)
-        .single();
+      // Visits saved with this nurse's account, plus older ones linked by the signed nurse role.
+      const [mine, older] = await Promise.all([
+        fdb.from("nurse_bookings").select("*").eq("nurse_user_id", user.id),
+        nurse ? fdb.from("nurse_bookings").select("*").eq("nurse_id", nurse.id) : Promise.resolve({ data: [], error: null }),
+      ]);
+      if (mine.error && older.error) throw mine.error;
+      const byId = new Map<string, Booking>();
+      for (const row of [...(older.data || []), ...(mine.data || [])]) byId.set(row.id, row);
+      const rows = [...byId.values()].sort((a, b) =>
+        (visitStart(a.preferred_date, a.preferred_time)?.getTime() ?? 0) -
+        (visitStart(b.preferred_date, b.preferred_time)?.getTime() ?? 0));
+      setBookings(rows);
 
-      if (!nurseData) return;
-
-      const { data, error } = await supabase
-        .from("nurse_bookings")
-        .select("*")
-        .eq("nurse_id", nurseData.id)
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
-      setBookings(data || []);
+      // A request that was not there before is announced once.
+      const pendingIds = rows.filter((row) => row.status === "pending").map((row) => row.id);
+      if (knownRequests.current && pendingIds.some((id) => !knownRequests.current!.has(id))) {
+        playNotificationSound();
+        toast.info("New visit request", {
+          description: "A patient sent you an offer. Open Bookings to accept or decline.",
+          action: { label: "View", onClick: () => setActiveTab("bookings") },
+          duration: 15000,
+        });
+      }
+      knownRequests.current = new Set([...(knownRequests.current || []), ...rows.map((row) => row.id)]);
     } catch (error) {
       console.error("Error fetching bookings:", error);
     }
   };
+
+  // Live updates: a new request or a change by the patient shows up straight away.
+  useEffect(() => {
+    if (!user || !nurse) return;
+    fetchBookings();
+    return watchRows("nurse_bookings", "nurse_user_id", user.id, fetchBookings);
+  }, [user, nurse?.id]);
+
+  // Reminders 30 minutes before and at the time of every accepted visit, while this page is open.
+  useEffect(() => {
+    const fired = new Set<string>();
+    const check = () => {
+      for (const reminder of dueReminders(bookings, new Date(), fired)) {
+        fired.add(reminder.key);
+        const visit = bookings.find((b) => b.id === reminder.id);
+        if (!visit) continue;
+        playNotificationSound();
+        toast.warning(reminder.kind === "now" ? "Visit time has arrived" : `Visit in ${reminder.minutes} minutes`, {
+          description: `${visit.patient_name} — ${visit.service_needed}, ${visit.preferred_time}${visit.patient_address ? `, ${visit.patient_address}` : ""}`,
+          duration: 30000,
+        });
+      }
+    };
+    check();
+    const timer = setInterval(check, 30000);
+    return () => clearInterval(timer);
+  }, [bookings]);
 
   const fetchActiveEmergencyJobs = async () => {
     if (!user) return;
@@ -408,9 +465,7 @@ const NurseDashboard = () => {
 
     setSaving(true);
     try {
-      const { error } = await supabase
-        .from("nurses")
-        .update({
+      const { error } = await nurseSelf({ action: "update", patch: {
           phone: formData.phone,
           area_of_service: formData.area_of_service || null,
           home_visit_radius: formData.home_visit_radius ? parseInt(formData.home_visit_radius) : null,
@@ -422,8 +477,7 @@ const NurseDashboard = () => {
           per_hour_fee: formData.per_hour_fee ? parseInt(formData.per_hour_fee) : null,
           monthly_package_fee: formData.monthly_package_fee ? parseInt(formData.monthly_package_fee) : null,
           fee_negotiable: formData.fee_negotiable,
-        })
-        .eq("id", nurse.id);
+        } });
 
       if (error) throw error;
 
@@ -436,36 +490,50 @@ const NurseDashboard = () => {
     }
   };
 
+  // Saves one visit's new status. Accepting a visit adds its offered amount to the wallet (once).
+  const setVisitStatus = async (bookingId: string, status: string, notes?: string) => {
+    const updateData: any = { status };
+    if (notes !== undefined) updateData.nurse_notes = notes;
+    if (status === "confirmed") updateData.confirmed_at = new Date().toISOString();
+    if (status === "completed") updateData.completed_at = new Date().toISOString();
+    if (status === "cancelled") updateData.cancelled_at = new Date().toISOString();
+
+    const { error } = await fdb.from("nurse_bookings").update(updateData).eq("id", bookingId);
+    if (error) throw error;
+
+    if (status === "confirmed" || status === "completed") {
+      const { error: earningsError } = await nurseSelf({ action: "earn", bookingId });
+      if (earningsError) {
+        console.error('Error adding earnings:', earningsError);
+        toast.error('Booking updated but failed to add the amount to your wallet');
+      }
+      queryClient.invalidateQueries({ queryKey: ['nurse-self'] });
+    }
+  };
+
+  // Accepts or declines every pending visit of one request (the patient's offer covers all of them).
+  const answerOffer = async (group: Booking[], status: "confirmed" | "cancelled") => {
+    const pending = group.filter((visit) => visit.status === "pending");
+    if (pending.length === 0) return;
+    setBusyGroup(groupKey(group[0]));
+    try {
+      for (const visit of pending) await setVisitStatus(visit.id, status);
+      const total = pending.reduce((sum, visit) => sum + (visit.offered_price || nurse?.per_visit_fee || 0), 0);
+      toast.success(status === "confirmed"
+        ? `Offer accepted: ${pending.length} ${pending.length === 1 ? "visit" : "visits"}, PKR ${total.toLocaleString()} added to your wallet`
+        : "Offer declined. The times are free again.");
+      fetchBookings();
+    } catch (error: any) {
+      toast.error(error.message || "Failed to update booking");
+      fetchBookings();
+    } finally {
+      setBusyGroup(null);
+    }
+  };
+
   const handleUpdateBookingStatus = async (bookingId: string, status: string) => {
     try {
-      const updateData: any = { status, nurse_notes: bookingNotes };
-
-      if (status === "confirmed") updateData.confirmed_at = new Date().toISOString();
-      if (status === "completed") updateData.completed_at = new Date().toISOString();
-      if (status === "cancelled") updateData.cancelled_at = new Date().toISOString();
-
-      const { error } = await supabase
-        .from("nurse_bookings")
-        .update(updateData)
-        .eq("id", bookingId);
-
-      if (error) throw error;
-
-      // Add earnings to wallet when booking is completed
-      if (status === "completed" && nurse) {
-        const fee = nurse.per_visit_fee || 500;
-        const { error: earningsError } = await supabase.rpc('add_nurse_earnings', {
-          p_nurse_id: nurse.id,
-          p_booking_type: 'advance',
-          p_booking_id: bookingId,
-          p_amount: fee
-        });
-
-        if (earningsError) {
-          console.error('Error adding earnings:', earningsError);
-          toast.error('Booking completed but failed to add earnings to wallet');
-        }
-      }
+      await setVisitStatus(bookingId, status, bookingNotes);
 
       // Send confirmation emails (nurse-confirm flow)
       if (status === "confirmed") {
@@ -497,7 +565,7 @@ const NurseDashboard = () => {
               preferredDate: format(new Date(booking.preferred_date), "d MMM yyyy"),
               preferredTime: booking.preferred_time || undefined,
               nurseNotes: bookingNotes || undefined,
-              serviceFee: nurse?.per_visit_fee || undefined,
+              serviceFee: booking.offered_price || nurse?.per_visit_fee || undefined,
             });
           } catch (notifyErr: any) {
             console.error("Nurse confirmation email failed:", notifyErr);
@@ -924,30 +992,103 @@ const NurseDashboard = () => {
                     </div>
                   ) : (
                     <div className="space-y-3">
-                      {bookings.map((booking) => (
-                        <div
-                          key={booking.id}
-                          className="p-3 border rounded-lg hover:bg-muted/50 cursor-pointer"
-                          onClick={() => {
-                            setSelectedBooking(booking);
-                            setBookingNotes(booking.nurse_notes || "");
-                          }}
-                        >
-                          <div className="flex items-start justify-between">
-                            <div>
-                              <p className="text-sm font-medium">{booking.patient_name}</p>
-                              <p className="text-xs text-muted-foreground">{booking.service_needed}</p>
-                              <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
-                                <Calendar className="w-3 h-3" />
-                                {format(new Date(booking.preferred_date), "MMM d, yyyy")}
-                                <Clock className="w-3 h-3 ml-2" />
-                                {booking.preferred_time}
+                      {Object.values(
+                        bookings.reduce<Record<string, Booking[]>>((groups, booking) => {
+                          (groups[groupKey(booking)] ||= []).push(booking);
+                          return groups;
+                        }, {}),
+                      )
+                        .sort((a, b) => (b[0].created_at || "").localeCompare(a[0].created_at || ""))
+                        .map((group) => {
+                          const first = group[0];
+                          const key = groupKey(first);
+                          const price = (visit: Booking) => visit.offered_price || nurse?.per_visit_fee || 0;
+                          const total = group.reduce((sum, visit) => sum + price(visit), 0);
+                          const pending = group.filter((visit) => visit.status === "pending");
+                          return (
+                            <div key={key} className="p-3 border rounded-lg" data-testid="visit-request">
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <p className="text-sm font-medium">{first.patient_name}</p>
+                                  <p className="text-xs text-muted-foreground">{first.service_needed}</p>
+                                  <a href={`tel:${first.patient_phone}`} className="text-xs text-rose-600">{first.patient_phone}</a>
+                                  {first.patient_address && (
+                                    <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                                      <MapPin className="w-3 h-3" /> {first.patient_address}
+                                    </p>
+                                  )}
+                                </div>
+                                <div className="text-right">
+                                  <p className="text-xs text-muted-foreground">
+                                    {group.length} {group.length === 1 ? "visit" : "visits"} × PKR {price(first).toLocaleString()}
+                                  </p>
+                                  <p className="text-sm font-semibold" data-testid="request-total">Total PKR {total.toLocaleString()}</p>
+                                </div>
                               </div>
+
+                              <div className="mt-2 space-y-1">
+                                {group.map((booking) => {
+                                  const link = calendarLink(booking);
+                                  return (
+                                    <div key={booking.id} className="flex items-center justify-between gap-2 rounded-md bg-muted/50 px-2 py-1.5">
+                                      <button
+                                        type="button"
+                                        className="flex items-center gap-2 text-xs text-left hover:underline"
+                                        onClick={() => {
+                                          setSelectedBooking(booking);
+                                          setBookingNotes(booking.nurse_notes || "");
+                                        }}
+                                      >
+                                        <Calendar className="w-3 h-3" />
+                                        {visitDay(booking.preferred_date)}
+                                        <Clock className="w-3 h-3 ml-1" />
+                                        {booking.preferred_time}
+                                      </button>
+                                      <div className="flex items-center gap-2">
+                                        {link && booking.status !== "cancelled" && (
+                                          <a
+                                            href={link}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="text-xs text-primary flex items-center gap-1 hover:underline"
+                                            aria-label={`Add visit on ${visitDay(booking.preferred_date)} to Google Calendar`}
+                                          >
+                                            <CalendarPlus className="w-3 h-3" /> Calendar
+                                          </a>
+                                        )}
+                                        {getStatusBadge(booking.status)}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+
+                              {pending.length > 0 && (
+                                <div className="flex gap-2 mt-3">
+                                  <Button
+                                    size="sm"
+                                    className="flex-1 bg-green-600 hover:bg-green-700"
+                                    disabled={busyGroup === key}
+                                    onClick={() => answerOffer(group, "confirmed")}
+                                  >
+                                    {busyGroup === key ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <CheckCircle className="w-4 h-4 mr-1" />}
+                                    Accept offer
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="destructive"
+                                    className="flex-1"
+                                    disabled={busyGroup === key}
+                                    onClick={() => answerOffer(group, "cancelled")}
+                                  >
+                                    <XCircle className="w-4 h-4 mr-1" />
+                                    Decline
+                                  </Button>
+                                </div>
+                              )}
                             </div>
-                            {getStatusBadge(booking.status)}
-                          </div>
-                        </div>
-                      ))}
+                          );
+                        })}
                     </div>
                   )}
                 </CardContent>
@@ -986,12 +1127,29 @@ const NurseDashboard = () => {
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-muted-foreground">Date</span>
-                    <span className="text-sm">{format(new Date(selectedBooking.preferred_date), "MMM d, yyyy")}</span>
+                    <span className="text-sm">{visitDay(selectedBooking.preferred_date)}</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-muted-foreground">Time</span>
                     <span className="text-sm">{selectedBooking.preferred_time}</span>
                   </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-muted-foreground">Offer for this visit</span>
+                    <span className="text-sm font-medium">
+                      PKR {(selectedBooking.offered_price || nurse?.per_visit_fee || 0).toLocaleString()}
+                      {selectedBooking.total_visits > 1 ? ` (visit ${selectedBooking.visit_number} of ${selectedBooking.total_visits})` : ""}
+                    </span>
+                  </div>
+                  {calendarLink(selectedBooking) && (
+                    <a
+                      href={calendarLink(selectedBooking)!}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-primary flex items-center gap-1 hover:underline"
+                    >
+                      <CalendarPlus className="w-3 h-3" /> Add to Google Calendar
+                    </a>
+                  )}
                   {selectedBooking.patient_address && (
                     <div className="flex items-start justify-between">
                       <span className="text-xs text-muted-foreground">Address</span>

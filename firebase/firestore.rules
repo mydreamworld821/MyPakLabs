@@ -10,6 +10,10 @@ service cloud.firestore {
     function staff() { return signedIn() && (claim('admin') == true || claim('moderator') == true); }
     function isDoctor(doctorId) { return signedIn() && claim('doctor') == true && claim('doctor_id') == doctorId; }
     function isNurse(nurseId) { return signedIn() && claim('nurse') == true && claim('nurse_id') == nurseId; }
+    // The nurse a home-visit booking was made with: by signed role, or by the account saved on the booking.
+    function isBookingNurse(data) {
+      return isNurse(data.nurse_id) || (signedIn() && data.get('nurse_user_id', null) == uid());
+    }
     function isStore(storeId) { return signedIn() && claim('pharmacy') == true && claim('store_id') == storeId; }
     function incoming() { return request.resource.data; }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
@@ -87,17 +91,24 @@ service cloud.firestore {
     }
 
     // ---------- Home nurse bookings, one booking per nurse, day and time ----------
+    // A request for several visits is saved as one booking per visit, all in one write.
     match /nurse_bookings/{id} {
       allow read: if signedIn()
-        && (resource.data.patient_id == uid() || staff() || isNurse(resource.data.nurse_id));
+        && (resource.data.patient_id == uid() || staff() || isBookingNurse(resource.data));
       allow create: if signedIn() && incoming().id == id && incoming().patient_id == uid()
         && incoming().status == 'pending' && isEmpty('nurse_notes')
+        && isEmpty('confirmed_at') && isEmpty('completed_at')
         && incoming().patient_name is string && incoming().patient_phone is string
+        && (isEmpty('offered_price') || (incoming().offered_price is number
+             && incoming().offered_price > 0 && incoming().offered_price <= 1000000))
         && after('nurse_booking_slots',
              slotKey(incoming().nurse_id, incoming().preferred_date, incoming().preferred_time)
            ).booking_id == id;
+      // The nurse accepts, declines or completes; the price, the patient and the time stay as booked.
       allow update: if staff()
-        || (isNurse(resource.data.nurse_id) && !changed().hasAny(['id', 'patient_id', 'nurse_id']))
+        || (isBookingNurse(resource.data) && !changed().hasAny(['id', 'patient_id', 'nurse_id', 'nurse_user_id',
+              'offered_price', 'offer_total', 'group_id', 'total_visits', 'visit_number',
+              'preferred_date', 'preferred_time']))
         || (signedIn() && resource.data.patient_id == uid()
             && changed().hasOnly(['status', 'cancelled_at', 'updated_at'])
             && incoming().status == 'cancelled' && resource.data.status in ['pending', 'confirmed']);
@@ -114,7 +125,8 @@ service cloud.firestore {
              after('nurse_bookings', incoming().booking_id).preferred_date,
              after('nurse_bookings', incoming().booking_id).preferred_time);
       allow delete: if staff() || (signedIn()
-        && (resource.data.patient_id == uid() || isNurse(resource.data.nurse_id))
+        && (resource.data.patient_id == uid() || isNurse(resource.data.nurse_id)
+            || resource.data.get('nurse_user_id', null) == uid())
         && after('nurse_bookings', resource.data.booking_id).status == 'cancelled');
     }
 

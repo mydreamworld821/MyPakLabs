@@ -88,6 +88,50 @@ const cancelWithSlot = async (kind: Kind, id: string, extra: Row = {}): Promise<
   }
 };
 
+/** Which of these times a nurse already has booked on a day. */
+export const takenNurseTimes = async (nurseId: string, day: string, times: string[]): Promise<string[]> => {
+  const held = await Promise.all(
+    times.map((time) =>
+      getDoc(doc(db, kinds.nurse.slots, slotKey(nurseId, day, time))).then((s) => s.exists()).catch(() => false)),
+  );
+  return times.filter((_, index) => held[index]);
+};
+
+/**
+ * Saves several nurse visits and their time locks in one write: either every visit is booked or none.
+ * Each row is one visit; they share a group_id so both sides see them as one request.
+ */
+export const createNurseVisits = async (inputs: Row[]): Promise<{ data: Row[] | null; error: Error | null }> => {
+  const k = kinds.nurse;
+  const rows = inputs.map((input) => withDefaults(k.table, input));
+  try {
+    const taken = await Promise.all(rows.map((row) => getDoc(slotRef("nurse", row)).then((s) => s.exists())));
+    const clash = rows.find((_, index) => taken[index]);
+    if (clash) {
+      return { data: null, error: new Error(`${clash[k.day]} at ${clash[k.time]} is already booked. Please choose another time.`) };
+    }
+    const batch = writeBatch(db);
+    for (const row of rows) {
+      batch.set(doc(db, k.table, row.id), row);
+      batch.set(slotRef("nurse", row), {
+        [k.link]: row.id,
+        [k.provider]: row[k.provider],
+        nurse_user_id: row.nurse_user_id ?? null,
+        patient_id: row.patient_id,
+        created_at: row.created_at,
+      });
+    }
+    await batch.commit();
+    return { data: rows, error: null };
+  } catch (error) {
+    console.error("Saving nurse visits failed:", error);
+    const taken = await Promise.all(
+      rows.map((row) => getDoc(slotRef("nurse", row)).then((s) => s.exists()).catch(() => false)),
+    );
+    return { data: null, error: new Error(taken.some(Boolean) ? SLOT_TAKEN : "The booking could not be saved. Please try again.") };
+  }
+};
+
 /** Frees the time held by a booking that was cancelled by staff or its provider. */
 export const releaseSlot = async (table: string, id: string) => {
   const kind = (Object.keys(kinds) as Kind[]).find((key) => kinds[key].table === table);

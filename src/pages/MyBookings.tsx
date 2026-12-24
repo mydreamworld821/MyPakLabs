@@ -25,6 +25,7 @@ import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import { attachDirectory, fdb, watchRows } from "@/lib/firestoreDb";
 import { cancelAppointment, cancelNurseBooking } from "@/lib/bookingStore";
+import { googleCalendarUrl, visitDay } from "@/lib/visits";
 import { fileUrl } from "@/lib/firebaseFiles";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
@@ -146,6 +147,10 @@ interface NurseBooking {
   status: string;
   notes: string | null;
   nurse_notes: string | null;
+  visit_number?: number;
+  total_visits?: number;
+  offered_price?: number;
+  offer_total?: number;
   created_at: string;
   nurses: {
     id: string;
@@ -1289,8 +1294,14 @@ const MyBookings = () => {
                                     </TableCell>
                                     <TableCell>
                                       <div>
-                                        <p className="font-medium">{format(new Date(booking.preferred_date), "dd MMM yyyy")}</p>
+                                        <p className="font-medium">{visitDay(booking.preferred_date)}</p>
                                         <p className="text-xs text-muted-foreground">{booking.preferred_time}</p>
+                                        {(booking.total_visits ?? 1) > 1 && (
+                                          <p className="text-xs text-muted-foreground">Visit {booking.visit_number} of {booking.total_visits}</p>
+                                        )}
+                                        {booking.offered_price ? (
+                                          <p className="text-xs text-muted-foreground">Offer PKR {booking.offered_price.toLocaleString()}</p>
+                                        ) : null}
                                       </div>
                                     </TableCell>
                                     <TableCell>
@@ -2154,12 +2165,43 @@ const MyBookings = () => {
                   </div>
                   <div className="flex items-center justify-between py-2 border-b">
                     <span className="text-muted-foreground">Preferred Date</span>
-                    <span className="font-medium">{format(new Date(selectedNurseBooking.preferred_date), "dd MMM yyyy")}</span>
+                    <span className="font-medium">{visitDay(selectedNurseBooking.preferred_date)}</span>
                   </div>
                   <div className="flex items-center justify-between py-2 border-b">
                     <span className="text-muted-foreground">Preferred Time</span>
                     <span className="font-medium">{selectedNurseBooking.preferred_time}</span>
                   </div>
+                  {selectedNurseBooking.offered_price ? (
+                    <div className="flex items-center justify-between py-2 border-b">
+                      <span className="text-muted-foreground">Your offer</span>
+                      <span className="font-medium">
+                        PKR {selectedNurseBooking.offered_price.toLocaleString()}
+                        {(selectedNurseBooking.total_visits ?? 1) > 1
+                          ? ` × ${selectedNurseBooking.total_visits} visits = PKR ${(selectedNurseBooking.offer_total ?? 0).toLocaleString()}`
+                          : ""}
+                      </span>
+                    </div>
+                  ) : null}
+                  {selectedNurseBooking.status !== "cancelled" && googleCalendarUrl({
+                    title: `Nurse home visit: ${selectedNurseBooking.nurses?.full_name || "Nurse"}`,
+                    date: selectedNurseBooking.preferred_date,
+                    time: selectedNurseBooking.preferred_time,
+                  }) && (
+                    <a
+                      href={googleCalendarUrl({
+                        title: `Nurse home visit: ${selectedNurseBooking.nurses?.full_name || "Nurse"}`,
+                        date: selectedNurseBooking.preferred_date,
+                        time: selectedNurseBooking.preferred_time,
+                        details: `${selectedNurseBooking.service_needed}${selectedNurseBooking.unique_id ? ` — booking ${selectedNurseBooking.unique_id}` : ""}`,
+                        location: selectedNurseBooking.patient_address || undefined,
+                      })!}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-sm text-primary hover:underline py-2"
+                    >
+                      Add to Google Calendar
+                    </a>
+                  )}
                   {selectedNurseBooking.patient_address && (
                     <div className="py-2">
                       <span className="text-muted-foreground block mb-1">Address</span>

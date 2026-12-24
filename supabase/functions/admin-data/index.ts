@@ -5,9 +5,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { authenticate, isUuid } from "../_shared/caller.ts";
+import { firebaseRecord, offeredPrice } from "../_shared/firebase.ts";
 import { checkQuery, checkRpc, type Call } from "./policy.ts";
-
-const FIREBASE_PROJECT_ID = "mypaklabs-4e035";
 
 const Body = z.union([
   z.object({
@@ -23,21 +22,6 @@ const Body = z.union([
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 const refuse = (message: string, status: number) => json({ data: null, count: null, error: { message } }, status);
-
-/** Reads one booking from Firebase with the caller's own token, so Firebase rules still apply. */
-async function firebaseRecord(token: string, table: string, id: string): Promise<Record<string, string> | null> {
-  const response = await fetch(
-    `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/default/documents/${table}/${id}`,
-    { headers: { Authorization: `Bearer ${token}` } },
-  );
-  if (!response.ok) return null;
-  const fields = (await response.json())?.fields ?? {};
-  const out: Record<string, string> = {};
-  for (const [key, value] of Object.entries(fields as Record<string, { stringValue?: string }>)) {
-    if (typeof value?.stringValue === "string") out[key] = value.stringValue;
-  }
-  return out;
-}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -67,18 +51,21 @@ Deno.serve(async (req) => {
     const denied = checkRpc(caller, rpc);
     if (denied) return refuse(denied, 403);
 
-    // Scheduled nurse bookings live in Firebase: confirm the visit there, then credit it once.
+    // Scheduled nurse bookings live in Firebase: check the visit there, then credit it once.
     if (rpc === "add_nurse_earnings" && args.p_booking_type !== "emergency") {
       if (!isUuid(args.p_nurse_id) || !isUuid(args.p_booking_id)) return refuse("Invalid booking.", 400);
       const booking = await firebaseRecord(caller.token, "nurse_bookings", args.p_booking_id);
-      if (!booking || booking.status !== "completed" || booking.nurse_id !== args.p_nurse_id) {
-        return refuse("No completed visit found for this nurse.", 409);
+      // A visit is credited once the offer is accepted (and at the latest when it is completed).
+      if (!booking || !["confirmed", "completed"].includes(String(booking.status)) || booking.nurse_id !== args.p_nurse_id) {
+        return refuse("No accepted visit found for this nurse.", 409);
       }
-      return pack(await admin.rpc("add_nurse_earnings_verified", {
+      // The amount is the offer accepted for this visit, or the nurse's normal fee when there is none.
+      return pack(await admin.rpc("add_nurse_visit_earnings", {
         p_nurse_id: args.p_nurse_id,
         p_booking_type: typeof args.p_booking_type === "string" ? args.p_booking_type.slice(0, 32) : "advance",
         p_booking_id: args.p_booking_id,
-        p_patient_id: booking.patient_id ?? null,
+        p_patient_id: typeof booking.patient_id === "string" ? booking.patient_id : null,
+        p_amount: offeredPrice(booking),
       }));
     }
     return pack(await admin.rpc(rpc, args));

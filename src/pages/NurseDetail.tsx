@@ -24,7 +24,8 @@ import {
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { fdb } from "@/lib/firestoreDb";
-import { createNurseBooking } from "@/lib/bookingStore";
+import { createNurseVisits, takenNurseTimes } from "@/lib/bookingStore";
+import { MAX_VISITS, VISIT_TIMES, offerTotal, visitDay, visitStart, visitsProblem, type Visit } from "@/lib/visits";
 import { generateBookingUniqueId } from "@/utils/generateBookingId";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWallet } from "@/hooks/useWallet";
@@ -46,6 +47,7 @@ import {
   Syringe,
   MessageCircle,
   CalendarPlus,
+  X,
   Building2
 } from "lucide-react";
 import HospitalBadges from "@/components/HospitalBadges";
@@ -112,6 +114,29 @@ const NurseDetail = () => {
     preferred_time: "",
     notes: "",
   });
+
+  // Each visit has its own date and time; the offer is the price for one visit.
+  const [visits, setVisits] = useState<Visit[]>([{ date: "", time: "" }]);
+  const [offer, setOffer] = useState("");
+  const [takenTimes, setTakenTimes] = useState<Record<string, string[]>>({});
+  const visitDates = visits.map((visit) => visit.date).filter(Boolean).join(",");
+
+  useEffect(() => {
+    if (nurse?.per_visit_fee) setOffer((current) => current || String(nurse.per_visit_fee));
+  }, [nurse]);
+
+  // Times this nurse already has booked on the chosen days are shown as taken.
+  useEffect(() => {
+    if (!nurse || !user || !showBookingDialog) return;
+    for (const day of new Set(visitDates.split(",").filter(Boolean))) {
+      takenNurseTimes(nurse.id, day, VISIT_TIMES).then((times) =>
+        setTakenTimes((current) => ({ ...current, [day]: times })));
+    }
+  }, [nurse, user, visitDates, showBookingDialog]);
+
+  const setVisit = (index: number, patch: Partial<Visit>) =>
+    setVisits((current) => current.map((visit, i) => (i === index ? { ...visit, ...patch } : visit)));
+  const pricePerVisit = Math.round(Number(offer)) || 0;
 
   // Fetch user profile
   useEffect(() => {
@@ -220,8 +245,17 @@ const NurseDetail = () => {
       return;
     }
 
-    if (!bookingForm.patient_name || !bookingForm.patient_phone || !bookingForm.service_needed || !bookingForm.preferred_date || !bookingForm.preferred_time) {
+    if (!bookingForm.patient_name || !bookingForm.patient_phone || !bookingForm.service_needed) {
       toast.error("Please fill all required fields");
+      return;
+    }
+    const problem = visitsProblem(visits);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+    if (pricePerVisit <= 0) {
+      toast.error("Please enter your offer for one visit");
       return;
     }
 
@@ -236,18 +270,27 @@ const NurseDetail = () => {
       // Generate unique booking ID
       const uniqueId = await generateBookingUniqueId('nurse');
 
-      const { error } = await createNurseBooking({
+      const ordered = [...visits].sort(
+        (a, b) => (visitStart(a.date, a.time)?.getTime() ?? 0) - (visitStart(b.date, b.time)?.getTime() ?? 0));
+      const groupId = crypto.randomUUID();
+      const { error } = await createNurseVisits(ordered.map((visit, index) => ({
         nurse_id: nurse.id,
+        nurse_user_id: (nurse as any).user_id ?? null,
         patient_id: user.id,
         patient_name: bookingForm.patient_name.trim(),
         patient_phone: bookingForm.patient_phone.trim(),
         patient_address: bookingForm.patient_address || null,
         service_needed: bookingForm.service_needed,
-        preferred_date: bookingForm.preferred_date,
-        preferred_time: bookingForm.preferred_time,
+        preferred_date: visit.date,
+        preferred_time: visit.time,
         notes: bookingForm.notes || null,
-        unique_id: uniqueId,
-      });
+        unique_id: ordered.length > 1 ? `${uniqueId}-${index + 1}` : uniqueId,
+        group_id: groupId,
+        visit_number: index + 1,
+        total_visits: ordered.length,
+        offered_price: pricePerVisit,
+        offer_total: offerTotal(pricePerVisit, ordered.length),
+      })));
 
       if (error) throw error;
 
@@ -262,11 +305,13 @@ const NurseDetail = () => {
         patientAge: userProfile?.age || undefined,
         patientGender: userProfile?.gender || undefined,
         patientCity: userProfile?.city || undefined,
+        nurseId: nurse.id,
         nurseName: nurse.full_name,
         serviceNeeded: bookingForm.service_needed,
-        preferredDate: bookingForm.preferred_date,
-        preferredTime: bookingForm.preferred_time,
-      }).catch(console.error);
+        preferredDate: ordered.map((visit) => `${visitDay(visit.date)} ${visit.time}`).join("; "),
+        preferredTime: ordered.length > 1 ? `${ordered.length} visits` : ordered[0].time,
+        serviceFee: offerTotal(pricePerVisit, ordered.length),
+      } as any).catch(console.error);
 
       // Award wallet credits for booking
       if (walletEnabled && user) {
@@ -283,7 +328,11 @@ const NurseDetail = () => {
         }
       }
 
-      toast.success("Booking request submitted! The nurse will contact you shortly.");
+      toast.success(ordered.length > 1
+        ? `${ordered.length} visits requested! The nurse will review your offer.`
+        : "Booking request submitted! The nurse will review your offer.");
+      setVisits([{ date: "", time: "" }]);
+      setTakenTimes({});
       setShowBookingDialog(false);
       // Reset form but keep profile-based data for next booking
       setBookingForm({
@@ -751,34 +800,91 @@ const NurseDetail = () => {
                             </SelectContent>
                           </Select>
                         </div>
-                        <div className="grid grid-cols-2 gap-3">
-                          <div>
-                            <Label className="text-xs">Preferred Date *</Label>
-                            <Input
-                              type="date"
-                              value={bookingForm.preferred_date}
-                              onChange={(e) => setBookingForm(prev => ({ ...prev, preferred_date: e.target.value }))}
-                              min={new Date().toISOString().split('T')[0]}
-                              className="text-xs h-8"
-                            />
-                          </div>
-                          <div>
-                            <Label className="text-xs">Preferred Time *</Label>
-                            <Select 
-                              value={bookingForm.preferred_time} 
-                              onValueChange={(v) => setBookingForm(prev => ({ ...prev, preferred_time: v }))}
+                        <div className="space-y-2">
+                          <Label className="text-xs">Visits * <span className="text-muted-foreground">(date and time of each visit)</span></Label>
+                          {visits.map((visit, index) => {
+                            const today = new Date().toISOString().split('T')[0];
+                            const taken = takenTimes[visit.date] || [];
+                            return (
+                              <div key={index} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-center" data-testid={`visit-${index + 1}`}>
+                                <Input
+                                  type="date"
+                                  aria-label={`Visit ${index + 1} date`}
+                                  value={visit.date}
+                                  onChange={(e) => setVisit(index, { date: e.target.value, time: "" })}
+                                  min={today}
+                                  className="text-xs h-8"
+                                />
+                                <Select value={visit.time} onValueChange={(v) => setVisit(index, { time: v })} disabled={!visit.date}>
+                                  <SelectTrigger className="text-xs h-8" aria-label={`Visit ${index + 1} time`}>
+                                    <SelectValue placeholder="Time" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {VISIT_TIMES.map((time) => {
+                                      const start = visit.date ? visitStart(visit.date, time) : null;
+                                      const past = !!start && start.getTime() <= Date.now();
+                                      const chosen = visits.some((other, i) => i !== index && other.date === visit.date && other.time === time);
+                                      const booked = taken.includes(time);
+                                      return (
+                                        <SelectItem key={time} value={time} disabled={past || chosen || booked} className="text-xs">
+                                          {time}{booked ? " — booked" : ""}
+                                        </SelectItem>
+                                      );
+                                    })}
+                                  </SelectContent>
+                                </Select>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8"
+                                  aria-label={`Remove visit ${index + 1}`}
+                                  disabled={visits.length === 1}
+                                  onClick={() => setVisits((current) => current.filter((_, i) => i !== index))}
+                                >
+                                  <X className="w-4 h-4" />
+                                </Button>
+                                {visit.date && visit.time && (
+                                  <p className="col-span-3 text-[11px] text-muted-foreground -mt-1">
+                                    Visit {index + 1}: {visitDay(visit.date)} at {visit.time}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })}
+                          {visits.length < MAX_VISITS && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="w-full text-xs h-8"
+                              onClick={() => setVisits((current) => [...current, { date: "", time: "" }])}
                             >
-                              <SelectTrigger className="text-xs h-8">
-                                <SelectValue placeholder="Select" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="Morning (8AM-12PM)" className="text-xs">Morning (8AM-12PM)</SelectItem>
-                                <SelectItem value="Afternoon (12PM-5PM)" className="text-xs">Afternoon (12PM-5PM)</SelectItem>
-                                <SelectItem value="Evening (5PM-9PM)" className="text-xs">Evening (5PM-9PM)</SelectItem>
-                                <SelectItem value="Night (9PM-12AM)" className="text-xs">Night (9PM-12AM)</SelectItem>
-                              </SelectContent>
-                            </Select>
+                              <CalendarPlus className="w-4 h-4 mr-1" />
+                              Add another visit
+                            </Button>
+                          )}
+                        </div>
+                        <div>
+                          <Label className="text-xs" htmlFor="visit-offer">Your offer for one visit (PKR) *</Label>
+                          <Input
+                            id="visit-offer"
+                            type="number"
+                            min={1}
+                            value={offer}
+                            onChange={(e) => setOffer(e.target.value)}
+                            disabled={nurse.fee_negotiable === false}
+                            className="text-xs h-8"
+                          />
+                          <div className="flex items-center justify-between mt-2 p-2 rounded-md bg-muted text-xs">
+                            <span>{visits.length} {visits.length === 1 ? "visit" : "visits"} × PKR {pricePerVisit.toLocaleString()}</span>
+                            <span className="font-semibold" data-testid="offer-total">
+                              Total PKR {offerTotal(pricePerVisit, visits.length).toLocaleString()}
+                            </span>
                           </div>
+                          {nurse.fee_negotiable === false && (
+                            <p className="text-[11px] text-muted-foreground mt-1">This nurse's fee is fixed.</p>
+                          )}
                         </div>
                         <div>
                           <Label className="text-xs">Additional Notes</Label>

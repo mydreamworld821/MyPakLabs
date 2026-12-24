@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { adminDb } from "@/lib/adminDb";
+import { nurseSelf } from "@/lib/nurseSelf";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 
@@ -59,83 +60,23 @@ export const useNurseWallet = () => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  // Fetch nurse profile
-  const { data: nurseProfile } = useQuery({
-    queryKey: ['nurse-profile', user?.id],
+  // The nurse's own profile, wallet and payments come from one backend call,
+  // which identifies the nurse by their Google sign-in.
+  const { data: own, isLoading } = useQuery({
+    queryKey: ['nurse-self', user?.id],
     queryFn: async () => {
-      if (!user?.id) return null;
-      const { data, error } = await supabase
-        .from('nurses')
-        .select('id')
-        .eq('user_id', user.id)
-        .single();
+      const { data, error } = await nurseSelf({ action: 'get' });
       if (error) throw error;
       return data;
     },
     enabled: !!user?.id,
   });
-
-  // Fetch commission settings
-  const { data: commissionSettings } = useQuery({
-    queryKey: ['commission-settings'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('commission_settings')
-        .select('*')
-        .eq('is_active', true)
-        .single();
-      if (error) throw error;
-      return data as CommissionSettings;
-    },
-  });
-
-  // Fetch nurse wallet
-  const { data: wallet, isLoading: walletLoading } = useQuery({
-    queryKey: ['nurse-wallet', nurseProfile?.id],
-    queryFn: async () => {
-      if (!nurseProfile?.id) return null;
-      const { data, error } = await supabase
-        .from('nurse_wallets')
-        .select('*')
-        .eq('nurse_id', nurseProfile.id)
-        .maybeSingle();
-      if (error) throw error;
-      return data as NurseWallet | null;
-    },
-    enabled: !!nurseProfile?.id,
-  });
-
-  // Fetch transactions
-  const { data: transactions = [], isLoading: transactionsLoading } = useQuery({
-    queryKey: ['nurse-wallet-transactions', nurseProfile?.id],
-    queryFn: async () => {
-      if (!nurseProfile?.id) return [];
-      const { data, error } = await supabase
-        .from('nurse_wallet_transactions')
-        .select('*')
-        .eq('nurse_id', nurseProfile.id)
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      return data as NurseWalletTransaction[];
-    },
-    enabled: !!nurseProfile?.id,
-  });
-
-  // Fetch commission payments
-  const { data: commissionPayments = [], isLoading: paymentsLoading } = useQuery({
-    queryKey: ['nurse-commission-payments', nurseProfile?.id],
-    queryFn: async () => {
-      if (!nurseProfile?.id) return [];
-      const { data, error } = await supabase
-        .from('nurse_commission_payments')
-        .select('*')
-        .eq('nurse_id', nurseProfile.id)
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      return data as NurseCommissionPayment[];
-    },
-    enabled: !!nurseProfile?.id,
-  });
+  const nurseProfile = own?.nurse ? { id: own.nurse.id as string } : null;
+  const wallet = (own?.wallet ?? null) as NurseWallet | null;
+  const transactions = (own?.transactions ?? []) as NurseWalletTransaction[];
+  const commissionPayments = (own?.commissionPayments ?? []) as NurseCommissionPayment[];
+  const commissionSettings = (own?.commissionSettings ?? undefined) as CommissionSettings | undefined;
+  const walletLoading = isLoading, transactionsLoading = false, paymentsLoading = false;
 
   // Submit commission payment
   const submitPayment = useMutation({
@@ -151,23 +92,11 @@ export const useNurseWallet = () => {
       transactionReference?: string;
     }) => {
       if (!nurseProfile?.id || !wallet?.id) throw new Error('Wallet not found');
-
-      const { error } = await supabase
-        .from('nurse_commission_payments')
-        .insert({
-          nurse_id: nurseProfile.id,
-          wallet_id: wallet.id,
-          amount,
-          payment_method: paymentMethod,
-          screenshot_url: screenshotUrl,
-          transaction_reference: transactionReference,
-          status: 'pending',
-        });
-
+      const { error } = await nurseSelf({ action: 'submitPayment', amount, paymentMethod, screenshotUrl, transactionReference });
       if (error) throw error;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['nurse-commission-payments'] });
+      queryClient.invalidateQueries({ queryKey: ['nurse-self'] });
       toast.success('Payment submitted for verification');
     },
     onError: (error: Error) => {

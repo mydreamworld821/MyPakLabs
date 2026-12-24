@@ -13,3 +13,6 @@ project_id = "tdxhlewkukiyjkptorpl"
     verify_jwt = false
   [functions.send-fcm-notification]
     verify_jwt = false
+
+[functions.nurse-self]
+verify_jwt = false

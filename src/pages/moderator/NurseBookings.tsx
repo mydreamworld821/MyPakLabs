@@ -167,8 +167,8 @@ const ModeratorNurseBookings = () => {
 
       if (error) throw error;
 
-      // Add earnings to nurse wallet when booking is completed
-      if (newStatus === 'completed' && selectedBooking) {
+      // The visit amount goes into the nurse's wallet when the booking is accepted (credited once)
+      if ((newStatus === 'confirmed' || newStatus === 'completed') && selectedBooking) {
         const fee = selectedBooking.nurses?.per_visit_fee || 500; // Default to 500 if not set
         const { error: earningsError } = await adminDb.rpc('add_nurse_earnings', {
           p_nurse_id: selectedBooking.nurse_id,
@@ -179,7 +179,7 @@ const ModeratorNurseBookings = () => {
 
         if (earningsError) {
           console.error('Error adding earnings:', earningsError);
-          toast.error('Booking completed but failed to add earnings to wallet');
+          toast.error('Booking updated but failed to add earnings to wallet');
         }
       }
 

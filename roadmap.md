@@ -19,3 +19,12 @@
 - [ ] Doctor and nurse emails for a new booking need the booking screens to send the provider's ID.
 - [x] Firebase Storage: 155 files copied into folders named after the former buckets; access rules live (firebase/storage.rules).
 - [ ] Remaining uploads (provider photos and documents, chat media, admin pictures) still use Lovable Cloud storage; prescription uploads and downloads already use Firebase Storage.
+
+## Nurse multi-visit booking with offers
+- [x] Patient books up to 7 visits (date + time each) with one offer per visit; every time is locked and shown as booked.
+- [x] Nurse dashboard works with Google sign-in: requests with day, date, time, offer and total; accept / decline / complete; Add to Google Calendar; new-request alert and visit reminders while the dashboard is open.
+- [x] Full total for all visits is added to the nurse wallet when the nurse accepts the offer (owner's choice).
+- [x] My Bookings shows visit number, day, offer and a calendar link.
+- [ ] Reminders when the nurse's app is closed: needs a scheduled job and the Firebase service account key (FIREBASE_SERVICE_ACCOUNT), which the owner has not added.
+- [ ] Decide whether money already added to the wallet is taken back when an accepted visit is later cancelled.
+- [ ] Nurse dashboard parts still on the old backend: emergency jobs, commission payment screenshot upload, nurse registration.

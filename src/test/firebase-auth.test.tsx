@@ -64,3 +64,17 @@ it("ignores a stale token result after logout", async () => {
   await screen.findByText("Signed out");
   expect(screen.getByText("Not admin")).toBeInTheDocument();
 });
+it("keeps the page signed in while the login token renews", async () => {
+  let resolve: (value: any) => void;
+  const renewal = new Promise((r) => { resolve = r; });
+  render(<AuthProvider><Status /></AuthProvider>);
+  await act(async () => { await mocks.listener(googleUser); });
+  await screen.findByText("preserved-user-id");
+  let pending: Promise<void>;
+  act(() => { pending = mocks.listener({ ...googleUser, getIdTokenResult: () => renewal }); });
+  expect(screen.getByText("preserved-user-id")).toBeInTheDocument();
+  expect(screen.queryByText("Loading")).not.toBeInTheDocument();
+  await act(async () => { resolve!({ claims: { admin: true } }); await pending; });
+  expect(screen.getByText("preserved-user-id")).toBeInTheDocument();
+  expect(screen.getByText("Admin")).toBeInTheDocument();
+});

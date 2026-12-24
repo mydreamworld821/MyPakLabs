@@ -25,14 +25,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     let generation = 0;
+    // The account currently shown; a background token renewal for it must not reset the page.
+    let activeUid: string | null = null;
     // Clear the former local session; never authenticate through Lovable Cloud.
     void supabase.auth.signOut({ scope: "local" }).catch(() => {});
     const unsubscribe = onIdTokenChanged(auth, async (firebaseUser) => {
       const current = ++generation;
-      setUser(null);
-      setIsAdmin(false);
-      setIsModerator(false);
-      setIsLoading(true);
+      const sameUser = !!firebaseUser && firebaseUser.uid === activeUid;
+      if (!sameUser) {
+        activeUid = null;
+        setUser(null);
+        setIsAdmin(false);
+        setIsModerator(false);
+        setIsLoading(true);
+      }
       try {
         if (!firebaseUser) return;
         if (!isGoogleUser(firebaseUser)) {
@@ -46,16 +52,19 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setIsAdmin(roles.isAdmin);
         setIsModerator(roles.isModerator);
         setAuthError(null);
+        if (sameUser) return; // renewal: roles refreshed, the signed-in person stays as is
+        activeUid = firebaseUser.uid;
         setUser(toAppUser(firebaseUser));
         // New Google users get their profile here; it never blocks sign-in.
         void ensureProfile(toAppUser(firebaseUser)).catch(() => {});
       } catch {
-        if (current === generation) setAuthError("Your sign-in could not be verified. Please try again.");
+        if (current === generation && !sameUser) setAuthError("Your sign-in could not be verified. Please try again.");
       } finally {
         if (current === generation) setIsLoading(false);
       }
     }, () => {
       ++generation;
+      activeUid = null;
       setUser(null);
       setIsAdmin(false);
       setIsModerator(false);

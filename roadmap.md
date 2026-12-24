@@ -28,3 +28,8 @@
 - [ ] Reminders when the nurse's app is closed: needs a scheduled job and the Firebase service account key (FIREBASE_SERVICE_ACCOUNT), which the owner has not added.
 - [ ] Decide whether money already added to the wallet is taken back when an accepted visit is later cancelled.
 - [ ] Nurse dashboard parts still on the old backend: emergency jobs, commission payment screenshot upload, nurse registration.
+
+## Nurse availability visibility
+- [x] Show the availability tab first, with hourly start times and a date-based available/booked preview.
+- [x] Make multi-visit booking prominent and keep its long dialog scrollable on phones.
+- [x] Preview verified with an approved Firebase nurse: hourly controls, date preview, unchanged availability save/reload, two booking dates, and phone dialog scrolling.

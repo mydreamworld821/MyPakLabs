@@ -92,3 +92,27 @@ export const dueReminders = (
   }
   return due;
 };
+
+/** Today's calendar date in Pakistan, including when the browser is in another timezone. */
+export const pakistanToday = (now = new Date()) => new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Karachi", year: "numeric", month: "2-digit", day: "2-digit",
+}).format(now);
+
+/** Uses the nurse's saved weekly days and start times; understands legacy shift names. */
+export const availableVisitTimes = (
+  nurse: { available_days?: string[]; available_shifts?: string[] }, date: string,
+): string[] => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return [];
+  const weekday = new Date(`${date}T12:00:00+05:00`).toLocaleDateString("en-GB", {
+    weekday: "long", timeZone: "Asia/Karachi",
+  });
+  if (nurse.available_days && !nurse.available_days.includes(weekday)) return [];
+  if (!nurse.available_shifts) return [...VISIT_TIMES];
+  return VISIT_TIMES.filter(time => {
+    const hour = visitStart(date, time)!.getUTCHours() + 5;
+    return nurse.available_shifts!.some(shift => shift === time
+      || (/^Morning/i.test(shift) && hour >= 8 && hour < 12)
+      || (/^Evening/i.test(shift) && hour >= 12 && hour < 20)
+      || (/^Night/i.test(shift) && hour >= 20));
+  });
+};

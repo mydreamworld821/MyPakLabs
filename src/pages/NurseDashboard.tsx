@@ -59,7 +59,7 @@ import { format } from "date-fns";
 import { useQueryClient } from "@tanstack/react-query";
 import { fdb, watchRows } from "@/lib/firestoreDb";
 import { nurseSelf } from "@/lib/nurseSelf";
-import { dueReminders, googleCalendarUrl, visitDay, visitStart } from "@/lib/visits";
+import { dueReminders, googleCalendarUrl, visitDay, visitStart, VISIT_TIMES, pakistanToday, availableVisitTimes } from "@/lib/visits";
 import { playNotificationSound } from "@/utils/notificationSound";
 
 interface Nurse {
@@ -236,7 +236,8 @@ const NurseDashboard = () => {
   const [activeJobs, setActiveJobs] = useState<ActiveEmergencyJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState("profile");
+  const [activeTab, setActiveTab] = useState("availability");
+  const [scheduleDate, setScheduleDate] = useState(pakistanToday());
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [bookingNotes, setBookingNotes] = useState("");
   const [busyGroup, setBusyGroup] = useState<string | null>(null);
@@ -769,7 +770,7 @@ const NurseDashboard = () => {
 
           {/* Tabs */}
           <Tabs value={activeTab} onValueChange={setActiveTab}>
-            <TabsList className="mb-4 flex-wrap">
+            <TabsList className="mb-4 flex-wrap h-auto gap-1">
               <TabsTrigger value="profile" className="text-xs">Profile</TabsTrigger>
               <TabsTrigger value="services" className="text-xs">Services</TabsTrigger>
               <TabsTrigger value="availability" className="text-xs">Availability</TabsTrigger>
@@ -889,16 +890,19 @@ const NurseDashboard = () => {
             <TabsContent value="availability">
               <Card>
                 <CardHeader className="py-3">
-                  <CardTitle className="text-sm">Availability & Pricing</CardTitle>
+                  <CardTitle className="text-sm">Dates, Available Times & Pricing</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div>
+                    <p className="text-sm text-muted-foreground mb-3">Choose your weekly days and visit start times, then save. Check any date below to see your available and booked times in Pakistan time.</p>
                     <Label className="text-xs mb-2 block">Available Days</Label>
                     <div className="flex flex-wrap gap-2">
                       {DAYS_OF_WEEK.map((day) => (
                         <button
                           key={day}
                           type="button"
+                          aria-label={day}
+                          aria-pressed={formData.available_days.includes(day)}
                           onClick={() => handleArrayToggle("available_days", day)}
                           className={`px-3 py-1.5 rounded-full text-xs transition-colors ${
                             formData.available_days.includes(day)
@@ -912,23 +916,37 @@ const NurseDashboard = () => {
                     </div>
                   </div>
                   <div>
-                    <Label className="text-xs mb-2 block">Available Shifts</Label>
+                    <Label className="text-xs mb-2 block">Available Visit Times (PKT)</Label>
                     <div className="flex flex-wrap gap-2">
-                      {SHIFTS.map((shift) => (
-                        <button
-                          key={shift}
-                          type="button"
-                          onClick={() => handleArrayToggle("available_shifts", shift)}
-                          className={`px-4 py-2 rounded-lg text-xs transition-colors ${
-                            formData.available_shifts.includes(shift)
-                              ? "bg-rose-600 text-white"
-                              : "bg-muted hover:bg-rose-100"
-                          }`}
-                        >
-                          {shift}
-                        </button>
+                      {VISIT_TIMES.map((time) => (
+                        <Button key={time} type="button" size="sm"
+                          variant={availableVisitTimes({ available_shifts: formData.available_shifts }, scheduleDate).includes(time) ? "default" : "outline"}
+                          aria-label={`Available at ${time}`}
+                          aria-pressed={availableVisitTimes({ available_shifts: formData.available_shifts }, scheduleDate).includes(time)}
+                          onClick={() => {
+                            const selected = availableVisitTimes({ available_shifts: formData.available_shifts }, scheduleDate);
+                            setFormData(prev => ({ ...prev, available_shifts: selected.includes(time) ? selected.filter(t => t !== time) : [...selected, time] }));
+                          }}>
+                          {time}
+                        </Button>
                       ))}
                     </div>
+                  </div>
+                  <div className="rounded-lg border p-4 space-y-3">
+                    <Label htmlFor="nurse-schedule-date">Check a Date</Label>
+                    <Input id="nurse-schedule-date" type="date" value={scheduleDate} min={pakistanToday()}
+                      onChange={e => setScheduleDate(e.target.value)} />
+                    <p className="text-sm font-medium">{visitDay(scheduleDate)} · PKT</p>
+                    <div className="flex flex-wrap gap-2">
+                      {VISIT_TIMES.map(time => {
+                        const booked = bookings.some(b => b.preferred_date === scheduleDate && b.preferred_time === time && b.status !== "cancelled");
+                        const available = availableVisitTimes(formData, scheduleDate).includes(time);
+                        return <Badge key={time} variant={booked ? "destructive" : available ? "secondary" : "outline"}>
+                          {time} — {booked ? "Booked" : available ? "Available" : "Unavailable"}
+                        </Badge>;
+                      })}
+                    </div>
+                    <p className="text-xs text-muted-foreground">This date preview uses your selected weekly schedule. Existing bookings stay reserved when you change availability.</p>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>

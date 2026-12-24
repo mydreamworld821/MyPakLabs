@@ -25,7 +25,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { fdb } from "@/lib/firestoreDb";
 import { createNurseVisits, takenNurseTimes } from "@/lib/bookingStore";
-import { MAX_VISITS, VISIT_TIMES, offerTotal, visitDay, visitStart, visitsProblem, type Visit } from "@/lib/visits";
+import { MAX_VISITS, VISIT_TIMES, pakistanToday, availableVisitTimes, offerTotal, visitDay, visitStart, visitsProblem, type Visit } from "@/lib/visits";
 import { generateBookingUniqueId } from "@/utils/generateBookingId";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWallet } from "@/hooks/useWallet";
@@ -249,7 +249,8 @@ const NurseDetail = () => {
       toast.error("Please fill all required fields");
       return;
     }
-    const problem = visitsProblem(visits);
+    const problem = visitsProblem(visits) || (visits.some((visit) => !availableVisitTimes(nurse, visit.date).includes(visit.time))
+      ? "Choose a time within the nurse’s available days and hours." : null);
     if (problem) {
       toast.error(problem);
       return;
@@ -564,7 +565,7 @@ const NurseDetail = () => {
                     </div>
                   </div>
                   <div>
-                    <p className="text-xs text-muted-foreground mb-2">Available Shifts</p>
+                    <p className="text-xs text-muted-foreground mb-2">Available Times (PKT)</p>
                     <div className="flex flex-wrap gap-2">
                       {nurse.available_shifts?.map((shift, idx) => (
                         <Badge key={idx} variant="outline" className="text-xs">
@@ -603,9 +604,10 @@ const NurseDetail = () => {
             <div className="lg:col-span-1">
               <Card className="sticky top-20">
                 <CardHeader className="py-3">
-                  <CardTitle className="text-sm">Book Home Visit</CardTitle>
+                  <CardTitle className="text-sm">Book Single or Multiple Visits</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
+                  <p className="text-sm text-muted-foreground">Choose up to 7 visits, each with its own date and time. Your total updates for all visits.</p>
                   {/* Pricing */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between p-3 bg-rose-50 rounded-lg">
@@ -748,11 +750,79 @@ const NurseDetail = () => {
 
                   {/* Booking Dialog */}
                   <Dialog open={showBookingDialog} onOpenChange={setShowBookingDialog}>
-                    <DialogContent className="max-w-md">
+                    <DialogContent className="max-w-lg max-h-[85dvh] overflow-y-auto">
                       <DialogHeader>
-                        <DialogTitle className="text-sm">Book Home Visit</DialogTitle>
+                        <DialogTitle className="text-base">Book Single or Multiple Visits</DialogTitle>
                       </DialogHeader>
                       <div className="space-y-3">
+                        <div className="space-y-2">
+                          <Label className="text-xs">Visits * <span className="text-muted-foreground">(date and time of each visit)</span></Label>
+                          {visits.map((visit, index) => {
+                            const today = pakistanToday();
+                            const taken = takenTimes[visit.date] || [];
+                            return (
+                              <div key={index} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-center" data-testid={`visit-${index + 1}`}>
+                                <Input
+                                  type="date"
+                                  aria-label={`Visit ${index + 1} date`}
+                                  value={visit.date}
+                                  onChange={(e) => setVisit(index, { date: e.target.value, time: "" })}
+                                  min={today}
+                                  className="text-xs h-8"
+                                />
+                                <Select value={visit.time} onValueChange={(v) => setVisit(index, { time: v })} disabled={!visit.date}>
+                                  <SelectTrigger className="text-xs h-8" aria-label={`Visit ${index + 1} time`}>
+                                    <SelectValue placeholder="Time" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {availableVisitTimes(nurse, visit.date).map((time) => {
+                                      const start = visit.date ? visitStart(visit.date, time) : null;
+                                      const past = !!start && start.getTime() <= Date.now();
+                                      const chosen = visits.some((other, i) => i !== index && other.date === visit.date && other.time === time);
+                                      const booked = taken.includes(time);
+                                      return (
+                                        <SelectItem key={time} value={time} disabled={past || chosen || booked} className="text-xs">
+                                          {time}{booked ? " — booked" : ""}
+                                        </SelectItem>
+                                      );
+                                    })}
+                                    {availableVisitTimes(nurse, visit.date).length === 0 && <p className="p-2 text-xs text-muted-foreground">Not available on this day. Choose another date.</p>}
+                                  </SelectContent>
+                                </Select>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8"
+                                  aria-label={`Remove visit ${index + 1}`}
+                                  disabled={visits.length === 1}
+                                  onClick={() => setVisits((current) => current.filter((_, i) => i !== index))}
+                                >
+                                  <X className="w-4 h-4" />
+                                </Button>
+                                {visit.date && visit.time && (
+                                  <p className="col-span-3 text-[11px] text-muted-foreground -mt-1">
+                                    Visit {index + 1}: {visitDay(visit.date)} at {visit.time}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })}
+                          <p className="text-xs text-muted-foreground">All times are Pakistan time (PKT). Add a separate date and time for every visit.</p>
+                          {visits.length < MAX_VISITS && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="w-full text-xs h-8"
+                              onClick={() => setVisits((current) => [...current, { date: "", time: "" }])}
+                            >
+                              <CalendarPlus className="w-4 h-4 mr-1" />
+                              Add another visit
+                            </Button>
+                          )}
+                        </div>
+
                         <div>
                           <Label className="text-xs">Your Name *</Label>
                           <Input
@@ -799,71 +869,6 @@ const NurseDetail = () => {
                               ))}
                             </SelectContent>
                           </Select>
-                        </div>
-                        <div className="space-y-2">
-                          <Label className="text-xs">Visits * <span className="text-muted-foreground">(date and time of each visit)</span></Label>
-                          {visits.map((visit, index) => {
-                            const today = new Date().toISOString().split('T')[0];
-                            const taken = takenTimes[visit.date] || [];
-                            return (
-                              <div key={index} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-center" data-testid={`visit-${index + 1}`}>
-                                <Input
-                                  type="date"
-                                  aria-label={`Visit ${index + 1} date`}
-                                  value={visit.date}
-                                  onChange={(e) => setVisit(index, { date: e.target.value, time: "" })}
-                                  min={today}
-                                  className="text-xs h-8"
-                                />
-                                <Select value={visit.time} onValueChange={(v) => setVisit(index, { time: v })} disabled={!visit.date}>
-                                  <SelectTrigger className="text-xs h-8" aria-label={`Visit ${index + 1} time`}>
-                                    <SelectValue placeholder="Time" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {VISIT_TIMES.map((time) => {
-                                      const start = visit.date ? visitStart(visit.date, time) : null;
-                                      const past = !!start && start.getTime() <= Date.now();
-                                      const chosen = visits.some((other, i) => i !== index && other.date === visit.date && other.time === time);
-                                      const booked = taken.includes(time);
-                                      return (
-                                        <SelectItem key={time} value={time} disabled={past || chosen || booked} className="text-xs">
-                                          {time}{booked ? " — booked" : ""}
-                                        </SelectItem>
-                                      );
-                                    })}
-                                  </SelectContent>
-                                </Select>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8"
-                                  aria-label={`Remove visit ${index + 1}`}
-                                  disabled={visits.length === 1}
-                                  onClick={() => setVisits((current) => current.filter((_, i) => i !== index))}
-                                >
-                                  <X className="w-4 h-4" />
-                                </Button>
-                                {visit.date && visit.time && (
-                                  <p className="col-span-3 text-[11px] text-muted-foreground -mt-1">
-                                    Visit {index + 1}: {visitDay(visit.date)} at {visit.time}
-                                  </p>
-                                )}
-                              </div>
-                            );
-                          })}
-                          {visits.length < MAX_VISITS && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="w-full text-xs h-8"
-                              onClick={() => setVisits((current) => [...current, { date: "", time: "" }])}
-                            >
-                              <CalendarPlus className="w-4 h-4 mr-1" />
-                              Add another visit
-                            </Button>
-                          )}
                         </div>
                         <div>
                           <Label className="text-xs" htmlFor="visit-offer">Your offer for one visit (PKR) *</Label>

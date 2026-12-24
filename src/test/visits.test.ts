@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dueReminders, googleCalendarUrl, offerTotal, VISIT_TIMES, visitStart, visitsProblem } from "@/lib/visits";
+import { availableVisitTimes, pakistanToday, dueReminders, googleCalendarUrl, offerTotal, VISIT_TIMES, visitStart, visitsProblem } from "@/lib/visits";
 
 describe("nurse visits", () => {
   it("offers hourly times from 8 AM to 10 PM", () => {
@@ -40,5 +40,21 @@ describe("nurse visits", () => {
     expect(dueReminders([visit], new Date("2031-02-03T04:45:00Z"), fired)).toEqual([]);
     expect(dueReminders([visit], new Date("2031-02-03T05:00:30Z"), fired).map((r) => r.kind)).toEqual(["now"]);
     expect(dueReminders([{ ...visit, status: "pending" }], new Date("2031-02-03T05:00:30Z"), new Set())).toEqual([]);
+  });
+});
+
+describe("nurse availability", () => {
+  it("shows only saved times on the nurse's available weekdays", () => {
+    const nurse = { available_days: ["Monday"], available_shifts: ["10:00 AM", "04:00 PM"] };
+    expect(availableVisitTimes(nurse, "2031-02-03")).toEqual(["10:00 AM", "04:00 PM"]);
+    expect(availableVisitTimes(nurse, "2031-02-04")).toEqual([]);
+    expect(availableVisitTimes({ available_shifts: [] }, "2031-02-03")).toEqual([]);
+  });
+  it("preserves older morning, evening and night schedules", () => {
+    expect(availableVisitTimes({ available_shifts: ["Morning"] }, "2031-02-03")).toEqual(VISIT_TIMES.slice(0, 4));
+    expect(availableVisitTimes({ available_shifts: ["Night"] }, "2031-02-03")).toEqual(["08:00 PM", "09:00 PM", "10:00 PM"]);
+  });
+  it("uses the Pakistan date rather than UTC at midnight", () => {
+    expect(pakistanToday(new Date("2031-02-03T20:00:00Z"))).toBe("2031-02-04");
   });
 });

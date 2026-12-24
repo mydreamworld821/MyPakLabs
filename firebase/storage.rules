@@ -1,0 +1,115 @@
+rules_version = '2';
+
+// MyPakLabs file storage. Each top-level folder mirrors one former storage bucket.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function isStaff() {
+      return signedIn() && (request.auth.token.admin == true || request.auth.token.moderator == true);
+    }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function isImage(maxMb) {
+      return request.resource.size < maxMb * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+    function isImageOrPdf(maxMb) {
+      return request.resource.size < maxMb * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*')
+            || request.resource.contentType == 'application/pdf');
+    }
+
+    // ---------- Public pictures managed by admin staff ----------
+    match /hero-images/{path=**}     { allow read: if true; allow write: if isStaff(); }
+    match /service-images/{path=**}  { allow read: if true; allow write: if isStaff(); }
+    match /lab-images/{path=**}      { allow read: if true; allow write: if isStaff(); }
+    match /hospital-images/{path=**} { allow read: if true; allow write: if isStaff(); }
+    match /surgery-images/{path=**}  { allow read: if true; allow write: if isStaff(); }
+    match /app-releases/{path=**}    { allow read: if true; allow write: if isStaff(); }
+
+    // Health Hub post pictures: staff or doctors.
+    match /health-posts/{path=**} {
+      allow read: if true;
+      allow write: if isStaff() || (signedIn() && request.auth.token.doctor == true && isImage(10));
+      allow delete: if isStaff();
+    }
+
+    // Partner logos: anyone may submit one small image, only staff may replace or remove.
+    match /partner-logos/{file} {
+      allow read: if true;
+      allow create: if isImage(2);
+      allow update, delete: if isStaff();
+    }
+
+    // ---------- Public profile pictures, each owner writes only their own folder ----------
+    match /doctor-photos/{uid}/{path=**} {
+      allow read: if true;
+      allow create, update: if isStaff() || (isOwner(uid) && isImage(10));
+      allow delete: if isStaff() || isOwner(uid);
+    }
+    match /doctor-photos/{file} { allow read: if true; allow write: if isStaff(); }
+    match /doctor-videos/{uid}/{path=**} {
+      allow read: if true;
+      allow create, update: if isStaff() || (isOwner(uid)
+        && request.resource.size < 50 * 1024 * 1024
+        && request.resource.contentType.matches('video/(mp4|webm)'));
+      allow delete: if isStaff() || isOwner(uid);
+    }
+    match /pharmacy-images/{uid}/{path=**} {
+      allow read: if true;
+      allow create, update: if isStaff() || (isOwner(uid) && isImage(10));
+      allow delete: if isStaff() || isOwner(uid);
+    }
+    match /nurse-photos/{uid}/{path=**} {
+      // The commission-payments folder is private and has its own rule below.
+      allow read: if uid != 'commission-payments';
+      allow create, update: if isStaff() || (isOwner(uid) && isImage(10));
+      allow delete: if isStaff() || isOwner(uid);
+    }
+    // Nurse commission payment proofs: private, staff review them.
+    match /nurse-photos/commission-payments/{path=**} {
+      allow read: if isStaff();
+      allow create: if signedIn() && isImage(10);
+      allow update, delete: if isStaff();
+    }
+
+    // ---------- Private documents: the owner and staff only ----------
+    match /doctor-documents/{uid}/{path=**} {
+      allow read: if isStaff() || isOwner(uid);
+      allow create, update: if isOwner(uid) && isImageOrPdf(10);
+      allow delete: if isStaff() || isOwner(uid);
+    }
+    match /nurse-documents/{uid}/{path=**} {
+      allow read: if isStaff() || isOwner(uid);
+      allow create, update: if isOwner(uid) && isImageOrPdf(10);
+      allow delete: if isStaff() || isOwner(uid);
+    }
+    match /pharmacy-documents/{uid}/{path=**} {
+      allow read: if isStaff() || isOwner(uid);
+      allow create, update: if isOwner(uid) && isImageOrPdf(10);
+      allow delete: if isStaff() || isOwner(uid);
+    }
+    // Lab prescriptions and booking slips.
+    match /prescriptions/{uid}/{path=**} {
+      allow read: if isStaff() || isOwner(uid);
+      allow create, update: if isOwner(uid) && isImageOrPdf(5);
+      allow delete: if isStaff() || isOwner(uid);
+    }
+    match /prescriptions/lab-bookings/{path=**} { allow read, write: if isStaff(); }
+    // Prescriptions sent to pharmacies.
+    match /medicine-prescriptions/{uid}/{path=**} {
+      allow read: if isStaff() || isOwner(uid);
+      allow create, update: if isOwner(uid) && isImageOrPdf(10);
+      allow delete: if isStaff() || isOwner(uid);
+    }
+
+    // ---------- Chat pictures and voice notes: signed-in users only ----------
+    match /chat-media/{roomId}/{path=**} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.size < 50 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*')
+            || request.resource.contentType.matches('audio/.*'));
+      allow delete: if isStaff();
+    }
+    // Everything else stays closed.
+  }
+}

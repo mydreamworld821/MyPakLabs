@@ -12,4 +12,5 @@
 - [x] Seven focused tests pass; preview button opens Firebase Google handler and recovers after cancellation.
 - [ ] Complete a real Google login (requires the owner to choose their Google account).
 - [ ] Service data migration: bookings, wallets, profiles, and admin still use Lovable Cloud; depends on Firebase access rules and service-by-service migration (outside this login-only change).
-- [ ] Transfer medical files to Firebase Storage (outside this login-only change).
+- [x] Firebase Storage: 155 files copied into folders named after the former buckets; access rules live (firebase/storage.rules).
+- [ ] App uploads, pictures and booking-slip downloads still read from Lovable Cloud storage; switch them to Firebase Storage.

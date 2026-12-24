@@ -8,12 +8,12 @@
   "theme_color": "#0EA5E9",
   "icons": [
     {
-      "src": "/images/mypaklabs-logo.png",
+      "src": "/__l5e/assets-v1/d6b5b7df-cbf5-4f4d-8a30-6f75e4f00768/mypaklabs-app-icon.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "/images/mypaklabs-logo.png",
+      "src": "/__l5e/assets-v1/d6b5b7df-cbf5-4f4d-8a30-6f75e4f00768/mypaklabs-app-icon.png",
       "sizes": "512x512",
       "type": "image/png"
     },

@@ -26,7 +26,6 @@ import { useSectionConfig } from "@/hooks/useHomepageSections";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { fdb } from "@/lib/firestoreDb";
-import myPakLabsLogo from "@/assets/mypaklabs-logo.jpeg";
 import { Star, ChevronRight, TrendingDown, Award, AlertTriangle, FlaskConical, Shield, Clock, Home, BadgePercent, CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 

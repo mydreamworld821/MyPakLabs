@@ -20,8 +20,8 @@ self.addEventListener('push', (event) => {
   let data = {
     title: 'New Emergency Request!',
     body: 'A patient needs urgent nursing care nearby',
-    icon: '/images/mypaklabs-logo.png',
-    badge: '/images/mypaklabs-logo.png',
+    icon: '/__l5e/assets-v1/d6b5b7df-cbf5-4f4d-8a30-6f75e4f00768/mypaklabs-app-icon.png',
+    badge: '/__l5e/assets-v1/d6b5b7df-cbf5-4f4d-8a30-6f75e4f00768/mypaklabs-app-icon.png',
     tag: 'emergency-request',
     requireInteraction: true,
     vibrate: [200, 100, 200, 100, 200],
@@ -86,8 +86,8 @@ self.addEventListener('message', (event) => {
     const { title, body, data } = event.data;
     self.registration.showNotification(title, {
       body,
-      icon: '/images/mypaklabs-logo.png',
-      badge: '/images/mypaklabs-logo.png',
+      icon: '/__l5e/assets-v1/d6b5b7df-cbf5-4f4d-8a30-6f75e4f00768/mypaklabs-app-icon.png',
+      badge: '/__l5e/assets-v1/d6b5b7df-cbf5-4f4d-8a30-6f75e4f00768/mypaklabs-app-icon.png',
       tag: 'emergency-request',
       requireInteraction: true,
       vibrate: [200, 100, 200, 100, 200],

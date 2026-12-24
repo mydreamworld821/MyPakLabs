@@ -1,3 +1,4 @@
+import { myPakLabsIcon } from "@/lib/brand";
 import { useState, useEffect, useCallback } from 'react';
 import { toast } from '@/hooks/use-toast';
 
@@ -106,8 +107,8 @@ export const usePushNotifications = () => {
         console.log('Creating direct notification');
         const notification = new Notification(notificationData.title, {
           body: notificationData.body,
-          icon: '/images/mypaklabs-logo.png',
-          badge: '/images/mypaklabs-logo.png',
+          icon: myPakLabsIcon,
+          badge: myPakLabsIcon,
           tag: `emergency-${Date.now()}`, // Unique tag to prevent overwriting
           requireInteraction: true, // Keep notification until user interacts
           silent: false, // Allow system sound

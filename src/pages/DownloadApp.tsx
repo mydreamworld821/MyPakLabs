@@ -7,7 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import { AppReviewsSection } from "@/components/reviews/AppReviewsSection";
-import appIcon from "@/assets/playstore-icon.png";
+import { myPakLabsIcon } from "@/lib/brand";
 import { toast } from "sonner";
 
 interface AppVersion {
@@ -98,7 +98,7 @@ const DownloadApp = () => {
             <Card className="overflow-hidden shadow-xl border-0 lg:sticky lg:top-24">
               <div className="bg-gradient-to-br from-primary via-primary/90 to-primary/70 p-6 text-primary-foreground text-center">
                 <div className="w-24 h-24 bg-white rounded-3xl mx-auto mb-4 p-2 shadow-xl hover:scale-105 transition-transform duration-300">
-                  <img src={appIcon} alt="MyPakLabs" className="w-full h-full object-contain" />
+                  <img src={myPakLabsIcon} alt="MyPakLabs" className="w-full h-full object-contain" />
                 </div>
                 <h2 className="text-2xl font-bold">MyPakLabs</h2>
                 <p className="text-sm opacity-90 mt-1">Your Complete Healthcare Companion</p>

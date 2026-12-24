@@ -1,3 +1,4 @@
+import { myPakLabsIcon } from "@/lib/brand";
 import jsPDF from 'jspdf';
 
 interface BookingDetails {
@@ -36,7 +37,7 @@ export const generateBookingPDF = async (booking: BookingDetails) => {
     await new Promise((resolve, reject) => {
       logoImg.onload = resolve;
       logoImg.onerror = reject;
-      logoImg.src = '/images/mypaklabs-logo.png';
+      logoImg.src = myPakLabsIcon;
     });
     doc.addImage(logoImg, 'PNG', margin, y, 22, 22);
   } catch (e) {

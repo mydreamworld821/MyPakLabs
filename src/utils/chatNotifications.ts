@@ -1,3 +1,4 @@
+import { myPakLabsIcon } from "@/lib/brand";
 // Local notification helper for WhatsApp-like chat notifications
 export interface ChatNotificationOptions {
   title: string;
@@ -92,7 +93,7 @@ class ChatNotificationManager {
     try {
       const notificationOptions: NotificationOptions = {
         body: options.body,
-        icon: options.icon || '/favicon.png',
+        icon: options.icon || myPakLabsIcon,
         tag: options.tag || `chat-${Date.now()}`,
         data: options.data,
         requireInteraction: options.requireInteraction || false,

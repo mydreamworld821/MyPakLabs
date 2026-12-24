@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { Mail, Phone, MapPin, Facebook, Twitter, Instagram, Linkedin, Clock, HeadphonesIcon, MessageCircle } from "lucide-react";
-import myPakLabsLogo from "@/assets/mypaklabs-logo.jpeg";
+import { myPakLabsIcon } from "@/lib/brand";
 import { useNativePlatform } from "@/hooks/useNativePlatform";
 import { useLegalPages } from "@/hooks/useLegalPages";
 import { cn } from "@/lib/utils";
@@ -24,7 +24,7 @@ const DynamicFooter = () => {
           <div className="space-y-4">
             <Link to="/" className="flex items-center gap-2">
               <img 
-                src={myPakLabsLogo} 
+                src={myPakLabsIcon}
                 alt="MyPakLabs Logo" 
                 width={60}
                 height={48}

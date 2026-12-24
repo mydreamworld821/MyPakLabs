@@ -3,7 +3,7 @@ import { useSearchParams, Link, useNavigate, useLocation } from "react-router-do
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { ArrowLeft, Loader2 } from "lucide-react";
-import logo from "@/assets/mypaklabs-logo.jpeg";
+import { myPakLabsIcon } from "@/lib/brand";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { signInWithFirebaseGoogle } from "@/lib/firebase";
@@ -76,7 +76,7 @@ const Auth = () => {
 
           <div className="flex items-center gap-3 mb-8">
             <img
-              src={logo}
+              src={myPakLabsIcon}
               alt="MyPakLabs Logo"
               className="w-12 h-12 rounded-xl object-contain"
             />

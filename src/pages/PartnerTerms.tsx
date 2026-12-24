@@ -3,7 +3,7 @@ import Footer from "@/components/layout/Footer";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { CheckCircle } from "lucide-react";
-import myPakLabsLogo from "@/assets/mypaklabs-logo.jpeg";
+import { myPakLabsIcon } from "@/lib/brand";
 
 const PartnerTerms = () => {
   const terms = [
@@ -29,7 +29,7 @@ const PartnerTerms = () => {
             {/* Header */}
             <div className="text-center mb-12">
               <img 
-                src={myPakLabsLogo} 
+                src={myPakLabsIcon}
                 alt="MyPakLabs Logo" 
                 className="w-24 h-24 mx-auto mb-6 rounded-2xl shadow-xl object-contain"
               />

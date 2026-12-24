@@ -1,3 +1,4 @@
+import { myPakLabsIcon } from "@/lib/brand";
 import { appPath } from "@/lib/safeLinks";
 /**
  * Unified Notification Manager
@@ -180,8 +181,8 @@ export const showLocalNotification = async (payload: UnifiedNotificationPayload)
   // Build notification options
   const options: NotificationOptions = {
     body: payload.body,
-    icon: '/images/mypaklabs-logo.png',
-    badge: '/images/mypaklabs-logo.png',
+    icon: myPakLabsIcon,
+    badge: myPakLabsIcon,
     tag: `${payload.type}-${payload.entityId}`,
     data: {
       ...payload.data,

@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { X, Download, Share2, Star, Shield, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import appIcon from "@/assets/playstore-icon.png";
+import { myPakLabsIcon } from "@/lib/brand";
 import { toast } from "sonner";
 
 interface AppVersion {
@@ -95,7 +95,7 @@ const AppDownloadPopup = () => {
             </button>
             <div className="flex items-center gap-4">
               <div className="w-20 h-20 bg-white rounded-2xl flex items-center justify-center shadow-xl p-1.5 shrink-0">
-                <img src={appIcon} alt="MyPakLabs" className="w-full h-full object-contain" />
+                <img src={myPakLabsIcon} alt="MyPakLabs" className="w-full h-full object-contain" />
               </div>
               <div>
                 <h3 className="text-xl font-bold tracking-tight">MyPakLabs</h3>

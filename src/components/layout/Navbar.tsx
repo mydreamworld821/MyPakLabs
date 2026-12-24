@@ -1,6 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import myPakLabsLogo from "@/assets/mypaklabs-logo.jpeg";
+import { myPakLabsIcon } from "@/lib/brand";
 import { 
   FlaskConical, 
   Menu, 
@@ -157,7 +157,7 @@ const Navbar = () => {
           {/* Logo with Tagline */}
           <Link to="/" className="flex items-center gap-2 group">
             <img 
-              src={myPakLabsLogo} 
+              src={myPakLabsIcon}
               alt="MyPakLabs Logo" 
               width={50}
               height={40}

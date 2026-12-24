@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Download, Share2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import appIcon from "@/assets/playstore-icon.png";
+import { myPakLabsIcon } from "@/lib/brand";
 import { toast } from "sonner";
 
 interface AppVersion {
@@ -73,7 +73,7 @@ const AppDownloadBanner = () => {
         className="bg-primary text-primary-foreground px-3 py-2.5 flex items-center gap-3 shadow-lg cursor-pointer"
         onClick={goToDownload}
       >
-        <img src={appIcon} alt="MyPakLabs" className="w-10 h-10 rounded-xl bg-white p-0.5 shrink-0" />
+        <img src={myPakLabsIcon} alt="MyPakLabs" className="w-10 h-10 rounded-xl bg-white p-0.5 shrink-0" />
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold truncate">MyPakLabs App</p>
           <p className="text-[10px] opacity-80">Tap anywhere to download</p>

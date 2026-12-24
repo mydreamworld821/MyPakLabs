@@ -1,3 +1,4 @@
+import { myPakLabsIcon } from "@/lib/brand";
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Navbar from "@/components/layout/Navbar";
@@ -198,7 +199,7 @@ const SurgeryDetail = () => {
               
               <div className="flex items-center gap-3 mb-4">
                 <img
-                  src="/images/mypaklabs-logo.png"
+                  src={myPakLabsIcon}
                   alt="MyPakLabs"
                   className="h-8 w-auto"
                 />

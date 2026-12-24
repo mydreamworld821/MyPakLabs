@@ -1,3 +1,4 @@
+import { myPakLabsIcon } from "@/lib/brand";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "@/components/layout/Navbar";
@@ -146,7 +147,7 @@ const Surgeries = () => {
                     {/* Logo Overlay */}
                     <div className="absolute top-2 left-2 bg-background/90 backdrop-blur-sm px-1.5 py-0.5 rounded flex items-center gap-1">
                       <img
-                        src="/images/mypaklabs-logo.png"
+                        src={myPakLabsIcon}
                         alt="MyPakLabs"
                         className="h-3 w-auto"
                       />

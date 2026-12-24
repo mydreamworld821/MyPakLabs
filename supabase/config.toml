@@ -1,15 +1,15 @@
 project_id = "tdxhlewkukiyjkptorpl"
 
-[functions.intelligent-search]
-verify_jwt = false
-
-[functions.send-fcm-notification]
-verify_jwt = false
-[functions.send-admin-notification]
-verify_jwt = false
-
-[functions.admin-data]
-verify_jwt = false
-
-[functions.admin-users]
-verify_jwt = false
+[functions]
+  [functions.admin-data]
+    verify_jwt = false
+  [functions.admin-users]
+    verify_jwt = false
+  [functions.auth-email-hook]
+    verify_jwt = false
+  [functions.intelligent-search]
+    verify_jwt = false
+  [functions.send-admin-notification]
+    verify_jwt = false
+  [functions.send-fcm-notification]
+    verify_jwt = false

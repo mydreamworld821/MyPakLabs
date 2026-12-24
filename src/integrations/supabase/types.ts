@@ -3624,6 +3624,10 @@ export type Database = {
         Returns: undefined
       }
       increment_video_view: { Args: { video_uuid: string }; Returns: undefined }
+      is_privileged_writer: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       mark_messages_delivered: {
         Args: { p_room_id: string; p_user_id: string }
         Returns: undefined
@@ -3631,6 +3635,10 @@ export type Database = {
       mark_messages_read: {
         Args: { p_room_id: string; p_user_id: string }
         Returns: undefined
+      }
+      my_related_nurse_ids: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
       }
       update_chat_room_activation: {
         Args: Record<PropertyKey, never>

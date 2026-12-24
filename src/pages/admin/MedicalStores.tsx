@@ -1,3 +1,4 @@
+import { syncProviderAccount } from "@/lib/providerAccess";
 import { useState, useEffect } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
@@ -141,6 +142,8 @@ const AdminMedicalStores = () => {
         .eq("id", selectedStore.id);
 
       if (error) throw error;
+      const access = await syncProviderAccount("pharmacy", selectedStore.id, selectedStore.user_id, status === "approved");
+      if (access.error) throw access.error;
 
       toast.success(`Store ${status === "approved" ? "approved" : status === "rejected" ? "rejected" : "updated"} successfully`);
       setShowDialog(false);

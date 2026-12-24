@@ -537,7 +537,7 @@ const DoctorDashboard = () => {
               </Card>
             )}
 
-             <Tabs defaultValue="locations" className="w-full">
+             <Tabs defaultValue="appointments" className="w-full">
                <TabsList className="grid grid-cols-6 h-9">
                 <TabsTrigger value="locations" className="text-xs">
                   <MapPinned className="w-3 h-3 mr-1" /> Locations

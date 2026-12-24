@@ -414,6 +414,8 @@ const DoctorDetail = () => {
           fee,
           status: "pending",
           unique_id: uniqueId,
+          patient_name: userProfile?.full_name || authUser.email?.split('@')[0] || null,
+          patient_phone: userProfile?.phone || null,
           ...locationData,
       });
 

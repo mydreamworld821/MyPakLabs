@@ -1,3 +1,4 @@
+import { syncProviderAccount } from "@/lib/providerAccess";
 import { fileUrl } from "@/lib/firebaseFiles";
 import { useState, useEffect } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
@@ -36,6 +37,7 @@ import { format } from "date-fns";
 
 interface Doctor {
   id: string;
+  user_id?: string | null;
   full_name: string;
   gender: string | null;
   date_of_birth: string | null;
@@ -168,6 +170,9 @@ const AdminDoctors = () => {
         .from("doctor_review_notes")
         .upsert({ doctor_id: doctorId, admin_notes: adminNotes || null, updated_at: new Date().toISOString() });
       if (noteError) throw noteError;
+      const account = doctors.find((doctor) => doctor.id === doctorId);
+      const access = await syncProviderAccount("doctor", doctorId, account?.user_id, newStatus === "approved");
+      if (access.error) throw access.error;
       toast.success(`Doctor ${newStatus}`);
       setIsViewDialogOpen(false);
       setAdminNotes("");

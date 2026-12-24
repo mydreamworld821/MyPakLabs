@@ -2051,7 +2051,8 @@ const MyBookings = () => {
                             // prescription_url contains the file path like "appointmentId/timestamp.ext"
                             const filePath = selectedAppointment.prescription_url!;
                             
-                            window.open(await fileUrl(`prescriptions/${filePath}`), '_blank');
+                            // Newer prescriptions keep a private link; older ones keep the file's place in storage.
+                            window.open(/^https:\/\//.test(filePath) ? filePath : await fileUrl(`prescriptions/${filePath}`), '_blank');
                           } catch (error: any) {
                             console.error("Error getting prescription:", error);
                             toast.error(error?.message || "Failed to download prescription");

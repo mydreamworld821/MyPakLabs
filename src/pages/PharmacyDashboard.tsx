@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { fdb, watchRows } from "@/lib/firestoreDb";
 import { toast } from "sonner";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -51,6 +52,9 @@ interface MedicineOrder {
   id: string;
   unique_id: string;
   user_id: string;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  notes?: string | null;
   prescription_url: string | null;
   medicines: Json;
   delivery_address: string;
@@ -61,6 +65,9 @@ interface MedicineOrder {
   estimated_delivery_time: string | null;
   created_at: string;
 }
+
+// Staff confirm an order as "confirmed"; the pharmacy's own button saves "accepted". Both mean the same step.
+const ACCEPTED = ["accepted", "confirmed"];
 
 const PharmacyDashboard = () => {
   const navigate = useNavigate();
@@ -90,7 +97,6 @@ const PharmacyDashboard = () => {
   const fetchStoreAndOrders = async () => {
     if (!user) return;
     
-    setLoading(true);
     try {
       // Fetch store
       const { data: storeData, error: storeError } = await supabase
@@ -111,7 +117,7 @@ const PharmacyDashboard = () => {
         
         // Fetch orders if store exists
         if (storeData?.id) {
-          const { data: ordersData, error: ordersError } = await supabase
+          const { data: ordersData, error: ordersError } = await fdb
             .from("medicine_orders")
             .select("*")
             .eq("store_id", storeData.id)
@@ -129,6 +135,13 @@ const PharmacyDashboard = () => {
     }
   };
 
+  // New orders and changes appear without a reload.
+  useEffect(() => {
+    if (!store?.id) return;
+    return watchRows("medicine_orders", "store_id", store.id, fetchStoreAndOrders);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store?.id]);
+
   const handleUpdateOrderStatus = async (orderId: string, status: string, additionalData?: any) => {
     try {
       const updateData: any = { status, ...additionalData };
@@ -143,7 +156,7 @@ const PharmacyDashboard = () => {
         updateData.cancelled_at = new Date().toISOString();
       }
 
-      const { error } = await supabase
+      const { error } = await fdb
         .from("medicine_orders")
         .update(updateData)
         .eq("id", orderId);
@@ -240,10 +253,12 @@ const PharmacyDashboard = () => {
   }
 
   const completedOrders = orders.filter((o) => o.status === "completed" || o.status === "delivered");
+  // Past orders also list the cancelled ones, so no order ever disappears from the dashboard.
+  const pastOrders = orders.filter((o) => ["completed", "delivered", "cancelled"].includes(o.status));
 
   const orderCounts = {
     pending: orders.filter((o) => o.status === "pending").length,
-    accepted: orders.filter((o) => o.status === "accepted").length,
+    accepted: orders.filter((o) => ACCEPTED.includes(o.status)).length,
     preparing: orders.filter((o) => o.status === "preparing").length,
     out_for_delivery: orders.filter((o) => o.status === "out_for_delivery").length,
     completed: completedOrders.length,
@@ -260,10 +275,10 @@ const PharmacyDashboard = () => {
         filtered = orders.filter((o) => o.status === "pending");
         break;
       case "active":
-        filtered = orders.filter((o) => ["accepted", "preparing", "out_for_delivery"].includes(o.status));
+        filtered = orders.filter((o) => [...ACCEPTED, "preparing", "out_for_delivery"].includes(o.status));
         break;
       case "completed":
-        filtered = completedOrders;
+        filtered = pastOrders;
         // Apply date filter for completed orders
         if (selectedDate) {
           filtered = filtered.filter((o) => isSameDay(parseISO(o.created_at), selectedDate));
@@ -298,6 +313,7 @@ const PharmacyDashboard = () => {
     const config: Record<string, { className: string; label: string }> = {
       pending: { className: "bg-yellow-100 text-yellow-700", label: "Pending" },
       accepted: { className: "bg-blue-100 text-blue-700", label: "Accepted" },
+      confirmed: { className: "bg-blue-100 text-blue-700", label: "Accepted" },
       preparing: { className: "bg-purple-100 text-purple-700", label: "Preparing" },
       out_for_delivery: { className: "bg-orange-100 text-orange-700", label: "Out for Delivery" },
       delivered: { className: "bg-emerald-100 text-emerald-700", label: "Delivered" },
@@ -441,7 +457,7 @@ const PharmacyDashboard = () => {
                     Active ({orderCounts.accepted + orderCounts.preparing + orderCounts.out_for_delivery})
                   </TabsTrigger>
                   <TabsTrigger value="completed" className="text-xs">
-                    Completed ({orderCounts.completed})
+                    Past ({pastOrders.length})
                   </TabsTrigger>
                 </TabsList>
 
@@ -496,6 +512,13 @@ const PharmacyDashboard = () => {
                               </div>
                             )}
 
+                            {(order.customer_name || order.customer_phone) && (
+                              <p className="mb-3 text-xs">
+                                <span className="font-medium">Customer: </span>
+                                {[order.customer_name, order.customer_phone].filter(Boolean).join(" · ")}
+                              </p>
+                            )}
+
                             {/* Delivery Address */}
                             <div className="mb-3 p-2 bg-muted rounded text-xs">
                               <p className="font-medium flex items-center gap-1">
@@ -528,7 +551,7 @@ const PharmacyDashboard = () => {
                                   </Button>
                                 </>
                               )}
-                              {order.status === "accepted" && (
+                              {ACCEPTED.includes(order.status) && (
                                 <Button 
                                   size="sm" 
                                   className="flex-1 text-xs"

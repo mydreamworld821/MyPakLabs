@@ -2,6 +2,10 @@ import { invokeFunction } from "@/lib/invokeFunction";
 import { useState, useEffect, useRef } from "react";
 import { format, parseISO, isToday, isFuture, isPast } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
+import { fdb, watchRows } from "@/lib/firestoreDb";
+import { cancelAppointment } from "@/lib/bookingStore";
+import { fileUrl, uploadFile } from "@/lib/firebaseFiles";
+import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { sendAdminEmailNotification } from "@/utils/adminNotifications";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -78,6 +82,7 @@ const statusConfig = {
 
 const DoctorAppointmentsTab = ({ doctorId, isApproved }: DoctorAppointmentsTabProps) => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -125,35 +130,15 @@ const DoctorAppointmentsTab = ({ doctorId, isApproved }: DoctorAppointmentsTabPr
       fetchDoctorProfile();
       fetchAppointments();
       
-      // Set up real-time subscription
-      const channel = supabase
-        .channel('doctor-appointments')
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'appointments',
-            filter: `doctor_id=eq.${doctorId}`,
-          },
-          () => {
-            fetchAppointments();
-          }
-        )
-        .subscribe();
-
-      return () => {
-        supabase.removeChannel(channel);
-      };
+      // New bookings and changes appear without a reload.
+      return watchRows("appointments", "doctor_id", doctorId, fetchAppointments);
     }
   }, [doctorId]);
 
   const fetchAppointments = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await fdb
         .from("appointments")
-        // NOTE: appointments table doesn't have an explicit FK to profiles in our schema,
-        // so we fetch appointments first then resolve patient info separately.
         .select("*")
         .eq("doctor_id", doctorId)
         .order("appointment_date", { ascending: true })
@@ -161,32 +146,11 @@ const DoctorAppointmentsTab = ({ doctorId, isApproved }: DoctorAppointmentsTabPr
 
       if (error) throw error;
 
-      const appointmentsData = (data || []) as Appointment[];
-      const patientIds = Array.from(
-        new Set(appointmentsData.map((a) => a.patient_id).filter(Boolean))
-      );
-
-      let patientMap = new Map<string, { full_name: string | null; phone: string | null }>();
-
-      if (patientIds.length > 0) {
-        const { data: profilesData, error: profilesError } = await supabase
-          .from("profiles")
-          .select("user_id, full_name, phone")
-          .in("user_id", patientIds);
-
-        if (profilesError) throw profilesError;
-
-        (profilesData || []).forEach((p) => {
-          patientMap.set(p.user_id, { full_name: p.full_name, phone: p.phone });
-        });
-      }
-
-      const withPatients = appointmentsData.map((apt) => ({
+      // The booking carries the patient's name and phone as given when it was made.
+      setAppointments(((data || []) as any[]).map((apt) => ({
         ...apt,
-        patient: patientMap.get(apt.patient_id) ?? null,
-      }));
-
-      setAppointments(withPatients);
+        patient: { full_name: apt.patient_name ?? null, phone: apt.patient_phone ?? null },
+      })));
     } catch (error: any) {
       console.error("Error fetching appointments:", error);
       toast.error(error?.message || "Failed to load appointments");
@@ -216,10 +180,10 @@ const DoctorAppointmentsTab = ({ doctorId, isApproved }: DoctorAppointmentsTabPr
           break;
       }
 
-      const { error } = await supabase
-        .from("appointments")
-        .update(updateData)
-        .eq("id", appointmentId);
+      // Cancelling also frees the time for other patients, in the same write.
+      const { error } = action === "cancel"
+        ? await cancelAppointment(appointmentId, "Cancelled by doctor")
+        : await fdb.from("appointments").update(updateData).eq("id", appointmentId);
 
       if (error) throw error;
 
@@ -283,16 +247,13 @@ const DoctorAppointmentsTab = ({ doctorId, isApproved }: DoctorAppointmentsTabPr
       // Upload prescription if provided
       if (prescriptionFile) {
         const fileExt = prescriptionFile.name.split(".").pop();
-        const fileName = `${completeDialog.appointmentId}/${Date.now()}.${fileExt}`;
-        
-        const { error: uploadError } = await supabase.storage
-          .from("prescriptions")
-          .upload(fileName, prescriptionFile);
-        
-        if (uploadError) throw uploadError;
-        
-        // Get the file path (not public URL since it's private bucket)
-        prescriptionUrl = fileName;
+        if (!user) throw new Error("Please sign in again.");
+        // Saved in the doctor's own folder; the patient opens it through the private link kept on the booking.
+        const stored = await uploadFile(
+          `prescriptions/${user.id}/appointments/${completeDialog.appointmentId}/${Date.now()}.${fileExt}`,
+          prescriptionFile,
+        );
+        prescriptionUrl = await fileUrl(stored);
       }
       
       // Update appointment with completion data
@@ -307,7 +268,7 @@ const DoctorAppointmentsTab = ({ doctorId, isApproved }: DoctorAppointmentsTabPr
         updateData.prescription_uploaded_at = new Date().toISOString();
       }
       
-      const { error } = await supabase
+      const { error } = await fdb
         .from("appointments")
         .update(updateData)
         .eq("id", completeDialog.appointmentId);

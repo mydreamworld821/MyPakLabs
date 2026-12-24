@@ -209,6 +209,13 @@ const OrderMedicine = () => {
       
       const orderId = generateUniqueId();
       
+      // Get user profile for patient details
+      const { data: profile } = await fdb
+        .from("profiles")
+        .select("full_name, phone")
+        .eq("user_id", user.id)
+        .single();
+      
       const { error } = await fdb.from("medicine_orders").insert({
         user_id: user.id,
         store_id: store.id,
@@ -217,17 +224,12 @@ const OrderMedicine = () => {
         medicines: validMedicines,
         delivery_address: deliveryAddress.trim(),
         notes: orderNotes.trim() || null,
+        customer_name: profile?.full_name || null,
+        customer_phone: profile?.phone || null,
         status: "pending"
       });
       
       if (error) throw error;
-      
-      // Get user profile for patient details
-      const { data: profile } = await fdb
-        .from("profiles")
-        .select("full_name, phone")
-        .eq("user_id", user.id)
-        .single();
       
       // Get user email
       const { data: emailData } = await invokeFunction("send-admin-notification", {

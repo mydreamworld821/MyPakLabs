@@ -14,6 +14,13 @@ service cloud.firestore {
     function isBookingNurse(data) {
       return isNurse(data.nurse_id) || (signedIn() && data.get('nurse_user_id', null) == uid());
     }
+    // The account staff approved to run a doctor profile or pharmacy (see provider_accounts below).
+    function ownsProvider(providerId) {
+      return signedIn()
+        && get(/databases/$(database)/documents/provider_accounts/$(providerId)).data.user_id == uid();
+    }
+    function isBookingDoctor(doctorId) { return isDoctor(doctorId) || ownsProvider(doctorId); }
+    function isBookingStore(storeId) { return isStore(storeId) || ownsProvider(storeId); }
     function isStore(storeId) { return signedIn() && claim('pharmacy') == true && claim('store_id') == storeId; }
     function incoming() { return request.resource.data; }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
@@ -60,7 +67,7 @@ service cloud.firestore {
     // ---------- Doctor appointments, one booking per doctor, day and time ----------
     match /appointments/{id} {
       allow read: if signedIn()
-        && (resource.data.patient_id == uid() || staff() || isDoctor(resource.data.doctor_id));
+        && (resource.data.patient_id == uid() || staff() || isBookingDoctor(resource.data.doctor_id));
       allow create: if signedIn() && incoming().id == id && incoming().patient_id == uid()
         && incoming().status == 'pending' && incoming().fee is number && incoming().fee >= 0
         && isEmpty('prescription_url') && isEmpty('consultation_notes')
@@ -68,7 +75,8 @@ service cloud.firestore {
              slotKey(incoming().doctor_id, incoming().appointment_date, incoming().appointment_time)
            ).appointment_id == id;
       allow update: if staff()
-        || (isDoctor(resource.data.doctor_id) && !changed().hasAny(['id', 'patient_id', 'doctor_id']))
+        || (isBookingDoctor(resource.data.doctor_id) && !changed().hasAny(['id', 'patient_id', 'doctor_id',
+              'appointment_date', 'appointment_time', 'fee', 'unique_id', 'created_at']))
         || (signedIn() && resource.data.patient_id == uid()
             && changed().hasOnly(['status', 'cancellation_reason', 'cancelled_at', 'updated_at'])
             && incoming().status == 'cancelled' && resource.data.status in ['pending', 'confirmed']);
@@ -86,7 +94,7 @@ service cloud.firestore {
              after('appointments', incoming().appointment_id).appointment_time);
       // A time is released only once its appointment is cancelled.
       allow delete: if staff() || (signedIn()
-        && (resource.data.patient_id == uid() || isDoctor(resource.data.doctor_id))
+        && (resource.data.patient_id == uid() || isBookingDoctor(resource.data.doctor_id))
         && after('appointments', resource.data.appointment_id).status == 'cancelled');
     }
 
@@ -133,16 +141,24 @@ service cloud.firestore {
     // ---------- Medicine orders ----------
     match /medicine_orders/{id} {
       allow read: if signedIn()
-        && (resource.data.user_id == uid() || staff() || isStore(resource.data.store_id));
+        && (resource.data.user_id == uid() || staff() || isBookingStore(resource.data.store_id));
       allow create: if signedIn() && incoming().id == id && incoming().user_id == uid()
         && incoming().status == 'pending' && incoming().store_id is string
         && isEmpty('estimated_price') && isEmpty('final_price') && isEmpty('pharmacy_notes');
       allow update: if staff()
-        || (isStore(resource.data.store_id) && !changed().hasAny(['id', 'user_id', 'store_id']))
+        || (isBookingStore(resource.data.store_id) && !changed().hasAny(['id', 'user_id', 'store_id',
+              'unique_id', 'created_at']))
         || (signedIn() && resource.data.user_id == uid()
             && changed().hasOnly(['status', 'cancellation_reason', 'cancelled_at', 'updated_at'])
             && incoming().status == 'cancelled' && resource.data.status == 'pending');
       allow delete: if staff();
+    }
+
+    // ---------- Which account runs an approved doctor profile or pharmacy; staff keep it ----------
+    match /provider_accounts/{id} {
+      allow get: if staff() || (signedIn() && resource.data.user_id == uid());
+      allow list: if staff();
+      allow write: if staff();
     }
 
     // ---------- Emergency nursing history (new requests are not taken here yet) ----------

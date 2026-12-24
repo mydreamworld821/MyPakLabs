@@ -8,6 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Calendar } from "@/components/ui/calendar";
 import { supabase } from "@/integrations/supabase/client";
+import { fdb } from "@/lib/firestoreDb";
+import { createAppointment, SLOT_TAKEN } from "@/lib/bookingStore";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWallet } from "@/hooks/useWallet";
 import { toast } from "@/hooks/use-toast";
@@ -131,7 +133,7 @@ const DoctorDetail = () => {
         return;
       }
       
-      const { data, error } = await supabase
+      const { data, error } = await fdb
         .from("profiles")
         .select("full_name, phone, city, age, gender")
         .eq("user_id", user.id)
@@ -337,7 +339,7 @@ const DoctorDetail = () => {
   const hasLocations = practiceLocations.length > 0;
 
   const handleBookAppointment = async () => {
-    const authUser = user ?? (await supabase.auth.getUser()).data.user;
+    const authUser = user;
 
     if (!authUser) {
       toast({
@@ -385,26 +387,6 @@ const DoctorDetail = () => {
       const fee = getFee();
       const appointmentDate = format(selectedDate, "yyyy-MM-dd");
 
-      // Prevent double booking
-      const { data: existing, error: existingError } = await supabase
-        .from("appointments")
-        .select("id")
-        .eq("doctor_id", doctor.id)
-        .eq("appointment_date", appointmentDate)
-        .eq("appointment_time", selectedTime)
-        .neq("status", "cancelled")
-        .limit(1);
-
-      if (existingError) throw existingError;
-      if (existing && existing.length > 0) {
-        toast({
-          title: "Slot Already Booked",
-          description: "This time slot is already booked. Please choose another time.",
-          variant: "destructive",
-        });
-        return;
-      }
-
       const uniqueId = await generateBookingUniqueId('doctor');
 
       // Determine location reference
@@ -423,9 +405,7 @@ const DoctorDetail = () => {
         }
       }
 
-      const { error } = await supabase
-        .from("appointments")
-        .insert({
+      const { error } = await createAppointment({
           doctor_id: doctor.id,
           patient_id: authUser.id,
           appointment_date: appointmentDate,
@@ -435,10 +415,16 @@ const DoctorDetail = () => {
           status: "pending",
           unique_id: uniqueId,
           ...locationData,
-        })
-        .select("id")
-        .single();
+      });
 
+      if (error?.message === SLOT_TAKEN) {
+        toast({
+          title: "Slot Already Booked",
+          description: SLOT_TAKEN,
+          variant: "destructive",
+        });
+        return;
+      }
       if (error) throw error;
 
       // Send email notification

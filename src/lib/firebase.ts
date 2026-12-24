@@ -9,6 +9,7 @@ import {
   type User as FirebaseUser,
 } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
+import { getStorage } from "firebase/storage";
 import { getMessaging, getToken, onMessage, Messaging } from "firebase/messaging";
 
 const firebaseConfig = {
@@ -26,6 +27,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app, "default");
+const storage = getStorage(app);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
@@ -113,4 +115,4 @@ export const onForegroundMessage = (callback: (payload: any) => void) => {
   });
 };
 
-export { app, analytics, auth, db, googleProvider };
+export { app, analytics, auth, db, storage, googleProvider };

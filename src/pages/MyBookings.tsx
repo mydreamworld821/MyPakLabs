@@ -23,7 +23,9 @@ import {
 } from "@/components/ui/table";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
-import { supabase } from "@/integrations/supabase/client";
+import { attachDirectory, fdb, watchRows } from "@/lib/firestoreDb";
+import { cancelAppointment, cancelNurseBooking } from "@/lib/bookingStore";
+import { fileUrl } from "@/lib/firebaseFiles";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -372,9 +374,23 @@ const MyBookings = () => {
     }
   }, [user, authLoading, navigate]);
 
+  // Keep every list live: any change to the signed-in person's bookings refreshes it.
+  useEffect(() => {
+    if (!user) return;
+    const stops = [
+      watchRows("orders", "user_id", user.id, fetchOrders),
+      watchRows("appointments", "patient_id", user.id, fetchAppointments),
+      watchRows("nurse_bookings", "patient_id", user.id, fetchNurseBookings),
+      watchRows("medicine_orders", "user_id", user.id, fetchMedicineOrders),
+      watchRows("prescriptions", "user_id", user.id, fetchPrescriptions),
+      watchRows("emergency_nursing_requests", "patient_id", user.id, fetchEmergencyRequests),
+    ];
+    return () => stops.forEach((stop) => stop());
+  }, [user?.id]);
+
   const fetchProfile = async () => {
     if (!user) return;
-    const { data } = await supabase
+    const { data } = await fdb
       .from("profiles")
       .select("full_name, phone, city, age, gender")
       .eq("user_id", user.id)
@@ -390,7 +406,7 @@ const MyBookings = () => {
 
   const fetchOrders = async () => {
     try {
-      const { data, error } = await supabase
+      const { data: orderRows, error } = await fdb
         .from("orders")
         .select(`
           *,
@@ -403,8 +419,12 @@ const MyBookings = () => {
         .order("created_at", { ascending: false });
 
       if (error) throw error;
+      const data = await attachDirectory(orderRows || [], {
+        foreignKey: "lab_id", as: "labs", table: "labs",
+        columns: "id, name, logo_url",
+      });
       
-      const parsedData = (data || []).map(o => ({
+      const parsedData = (data || []).map((o: any) => ({
         ...o,
         tests: Array.isArray(o.tests) ? o.tests as unknown as OrderTest[] : []
       }));
@@ -417,7 +437,7 @@ const MyBookings = () => {
 
   const fetchAppointments = async () => {
     try {
-      const { data, error } = await supabase
+      const { data: appointmentRows, error } = await fdb
         .from("appointments")
         .select(`
           *,
@@ -438,6 +458,10 @@ const MyBookings = () => {
         .order("created_at", { ascending: false });
 
       if (error) throw error;
+      const data = await attachDirectory(appointmentRows || [], {
+        foreignKey: "doctor_id", as: "doctors", table: "doctors",
+        columns: "id, full_name, photo_url, qualification, clinic_name, clinic_address, phone, doctor_specializations:specialization_id(name)",
+      });
       // Map the data to include location_name, hospital_doctor_id, practice_location_id
       const mappedData = (data || []).map((apt: any) => ({
         ...apt,
@@ -453,7 +477,7 @@ const MyBookings = () => {
 
   const fetchNurseBookings = async () => {
     try {
-      const { data, error } = await supabase
+      const { data: nurseRows, error } = await fdb
         .from("nurse_bookings")
         .select(`
           *,
@@ -470,6 +494,10 @@ const MyBookings = () => {
         .order("created_at", { ascending: false });
 
       if (error) throw error;
+      const data = await attachDirectory(nurseRows || [], {
+        foreignKey: "nurse_id", as: "nurses", table: "public_nurses",
+        columns: "id, full_name, photo_url, qualification, per_visit_fee",
+      });
       setNurseBookings(data || []);
     } catch (error) {
       console.error("Error fetching nurse bookings:", error);
@@ -478,7 +506,7 @@ const MyBookings = () => {
 
   const fetchMedicineOrders = async () => {
     try {
-      const { data, error } = await supabase
+      const { data: medicineRows, error } = await fdb
         .from("medicine_orders")
         .select(`
           *,
@@ -495,8 +523,12 @@ const MyBookings = () => {
         .order("created_at", { ascending: false });
 
       if (error) throw error;
+      const data = await attachDirectory(medicineRows || [], {
+        foreignKey: "store_id", as: "medical_stores", table: "medical_stores",
+        columns: "id, name, logo_url, phone, city, area",
+      });
       
-      const parsedData = (data || []).map(o => ({
+      const parsedData = (data || []).map((o: any) => ({
         ...o,
         medicines: Array.isArray(o.medicines) ? o.medicines as unknown as MedicineOrderItem[] : []
       }));
@@ -509,7 +541,7 @@ const MyBookings = () => {
 
   const fetchPrescriptions = async () => {
     try {
-      const { data, error } = await supabase
+      const { data: prescriptionRows, error } = await fdb
         .from("prescriptions")
         .select(`
           *,
@@ -524,8 +556,12 @@ const MyBookings = () => {
         .order("created_at", { ascending: false });
 
       if (error) throw error;
+      const data = await attachDirectory(prescriptionRows || [], {
+        foreignKey: "lab_id", as: "labs", table: "labs",
+        columns: "id, name, logo_url, discount_percentage",
+      });
       
-      const parsedData = (data || []).map(p => ({
+      const parsedData = (data || []).map((p: any) => ({
         ...p,
         approved_tests: Array.isArray(p.approved_tests) ? p.approved_tests as unknown as ApprovedTest[] : []
       }));
@@ -538,34 +574,30 @@ const MyBookings = () => {
 
   const fetchEmergencyRequests = async () => {
     try {
-      const { data, error } = await supabase
+      const { data: emergencyRows, error } = await fdb
         .from("emergency_nursing_requests")
         .select("*")
         .eq("patient_id", user?.id)
         .order("created_at", { ascending: false });
 
       if (error) throw error;
+      const data = emergencyRows || [];
 
       // For each request with accepted offer, fetch the offer details
       const requestsWithOffers = await Promise.all(
-        (data || []).map(async (request) => {
+        (data || []).map(async (request: any) => {
           if (request.accepted_offer_id) {
-            const { data: offerData } = await supabase
+            const { data: offer } = await fdb
               .from("nurse_offers")
-              .select(`
-                offered_price,
-                eta_minutes,
-                nurse:nurses(
-                  id,
-                  full_name,
-                  photo_url,
-                  qualification,
-                  phone,
-                  rating
-                )
-              `)
+              .select("*")
               .eq("id", request.accepted_offer_id)
               .maybeSingle();
+            const [offerData] = offer
+              ? await attachDirectory([offer], {
+                  foreignKey: "nurse_id", as: "nurse", table: "public_nurses",
+                  columns: "id, full_name, photo_url, qualification, rating",
+                })
+              : [null];
 
             return {
               ...request,
@@ -614,7 +646,7 @@ const MyBookings = () => {
 
   const handleConfirmAvailed = async (orderId: string) => {
     try {
-      const { error } = await supabase
+      const { error } = await fdb
         .from("orders")
         .update({ 
           is_availed: true, 
@@ -645,14 +677,7 @@ const MyBookings = () => {
     
     setIsCancelling(true);
     try {
-      const { error } = await supabase
-        .from("appointments")
-        .update({ 
-          status: 'cancelled',
-          cancellation_reason: cancelReason || null,
-          cancelled_at: new Date().toISOString()
-        })
-        .eq("id", cancelItemId);
+      const { error } = await cancelAppointment(cancelItemId, cancelReason || null);
 
       if (error) throw error;
       
@@ -673,13 +698,7 @@ const MyBookings = () => {
     
     setIsCancelling(true);
     try {
-      const { error } = await supabase
-        .from("nurse_bookings")
-        .update({ 
-          status: 'cancelled',
-          cancelled_at: new Date().toISOString()
-        })
-        .eq("id", cancelItemId);
+      const { error } = await cancelNurseBooking(cancelItemId);
 
       if (error) throw error;
       
@@ -2021,20 +2040,7 @@ const MyBookings = () => {
                             // prescription_url contains the file path like "appointmentId/timestamp.ext"
                             const filePath = selectedAppointment.prescription_url!;
                             
-                            const { data, error } = await supabase.storage
-                              .from("prescriptions")
-                              .createSignedUrl(filePath, 300); // 5 min expiry
-                            
-                            if (error) {
-                              console.error("Signed URL error:", error);
-                              throw error;
-                            }
-                            
-                            if (data?.signedUrl) {
-                              window.open(data.signedUrl, '_blank');
-                            } else {
-                              throw new Error("No signed URL returned");
-                            }
+                            window.open(await fileUrl(`prescriptions/${filePath}`), '_blank');
                           } catch (error: any) {
                             console.error("Error getting prescription:", error);
                             toast.error(error?.message || "Failed to download prescription");

@@ -3,6 +3,7 @@ import { onIdTokenChanged } from "firebase/auth";
 import { auth, signOutFirebase } from "@/lib/firebase";
 import { AppUser, isGoogleUser, rolesFromClaims, toAppUser } from "@/lib/firebaseAuthUser";
 import { supabase } from "@/integrations/supabase/client";
+import { ensureProfile } from "@/lib/profileStore";
 
 interface AuthContextType {
   user: AppUser | null;
@@ -46,6 +47,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setIsModerator(roles.isModerator);
         setAuthError(null);
         setUser(toAppUser(firebaseUser));
+        // New Google users get their profile here; it never blocks sign-in.
+        void ensureProfile(toAppUser(firebaseUser)).catch(() => {});
       } catch {
         if (current === generation) setAuthError("Your sign-in could not be verified. Please try again.");
       } finally {

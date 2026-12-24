@@ -1,6 +1,7 @@
 # Architecture
 - Use Firebase Authentication as the only app login authority, with Google as the only login provider; the owner explicitly replaced Lovable Cloud OAuth.
 - Preserve Firebase UIDs when adapting users for existing screens; never fabricate a Lovable Cloud session or grant roles by email. Only Firebase-signed custom claims may grant elevated roles.
-- Existing service data still uses Lovable Cloud until explicitly migrated; Firebase sign-in alone does not authorize those requests.
+- Profiles and patient bookings (the tables in `FIRESTORE_TABLES`, `src/lib/firestoreDb.ts`) live in Firestore database `default` and are read and written through `fdb`; all other data stays in Lovable Cloud until its screens are moved, so never write a migrated table through the Lovable Cloud client. Why: Firebase sign-in gives no Lovable Cloud session.
+- Firestore access rules live in `firebase/firestore.rules` and are published with the Rules API; a doctor or nurse time is held by a lock document written with the booking (`src/lib/bookingStore.ts`), so every cancel must release its lock.
 - Backend functions that act for a user verify the Firebase ID token with `supabase/functions/_shared/caller.ts`, and the app calls them through `src/lib/invokeFunction.ts`; the token is the only proof of identity those functions accept.
 - Firebase Storage uses one bucket whose top-level folders are named after the former Lovable Cloud buckets; its access rules live in `firebase/storage.rules` and are published with the Rules API, so edit that file rather than the console.

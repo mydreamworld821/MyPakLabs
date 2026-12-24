@@ -18,6 +18,7 @@ import { usePrescriptionUpload } from "@/hooks/usePrescriptionUpload";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWallet } from "@/hooks/useWallet";
 import { supabase } from "@/integrations/supabase/client";
+import { fdb } from "@/lib/firestoreDb";
 import { generateLabId } from "@/utils/generateLabId";
 import { sendAdminEmailNotification } from "@/utils/adminNotifications";
 import { cn } from "@/lib/utils";
@@ -155,7 +156,7 @@ const LabDetail = () => {
         return;
       }
       
-      const { data, error } = await supabase
+      const { data, error } = await fdb
         .from("profiles")
         .select("full_name, phone, city, age, gender")
         .eq("user_id", user.id)
@@ -345,7 +346,7 @@ const LabDetail = () => {
 
   const handleConfirmBooking = async () => {
     // Get fresh auth state to ensure user is authenticated
-    const { data: { user: authUser } } = await supabase.auth.getUser();
+    const authUser = user;
     
     if (!authUser) {
       toast.error("Please sign in to book tests");
@@ -403,7 +404,7 @@ const LabDetail = () => {
 
       console.log("Order data to insert:", orderData);
 
-      const { data, error } = await supabase
+      const { data, error } = await fdb
         .from("orders")
         .insert([orderData])
         .select()
@@ -566,13 +567,13 @@ const LabDetail = () => {
       }
 
       // Fetch user profile for notification
-      const { data: profileData } = await supabase
+      const { data: profileData } = await fdb
         .from("profiles")
         .select("full_name, phone, city, age, gender")
         .eq("user_id", user.id)
         .single();
 
-      const { error } = await supabase
+      const { error } = await fdb
         .from("prescriptions")
         .insert({
           user_id: user.id,

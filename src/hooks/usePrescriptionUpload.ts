@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { deleteObject, ref } from "firebase/storage";
+import { auth, storage } from "@/lib/firebase";
+import { uploadFile } from "@/lib/firebaseFiles";
 import { toast } from "sonner";
 
 interface UploadResult {
@@ -16,10 +18,9 @@ export const usePrescriptionUpload = () => {
     setUploadProgress(0);
 
     try {
-      // Get current user
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      
-      if (authError || !user) {
+      const user = auth.currentUser ? { id: auth.currentUser.uid } : null;
+
+      if (!user) {
         toast.error("Please sign in to upload prescriptions");
         return null;
       }
@@ -30,17 +31,13 @@ export const usePrescriptionUpload = () => {
       const fileName = `${timestamp}-${Math.random().toString(36).substring(7)}.${fileExt}`;
       const filePath = `${user.id}/${fileName}`;
 
-      // Upload to storage
-      const { data, error: uploadError } = await supabase.storage
-        .from('prescriptions')
-        .upload(filePath, file, {
-          cacheControl: '3600',
-          upsert: false,
-        });
-
-      if (uploadError) {
+      // Upload to the person's own private folder in Firebase Storage
+      let fullPath: string;
+      try {
+        fullPath = await uploadFile(`prescriptions/${filePath}`, file);
+      } catch (uploadError) {
         console.error('Upload error:', uploadError);
-        toast.error("Failed to upload prescription");
+        toast.error("Failed to upload prescription. Use a photo or PDF under 5 MB.");
         return null;
       }
 
@@ -49,7 +46,7 @@ export const usePrescriptionUpload = () => {
 
       return {
         path: filePath,
-        fullPath: data.path,
+        fullPath,
       };
     } catch (error) {
       console.error('Unexpected upload error:', error);
@@ -62,15 +59,7 @@ export const usePrescriptionUpload = () => {
 
   const deletePrescription = async (filePath: string): Promise<boolean> => {
     try {
-      const { error } = await supabase.storage
-        .from('prescriptions')
-        .remove([filePath]);
-
-      if (error) {
-        console.error('Delete error:', error);
-        toast.error("Failed to delete prescription");
-        return false;
-      }
+      await deleteObject(ref(storage, `prescriptions/${filePath}`));
 
       toast.success("Prescription removed");
       return true;

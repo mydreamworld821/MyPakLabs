@@ -27,6 +27,7 @@ import Footer from "@/components/layout/Footer";
 import WalletCard from "@/components/wallet/WalletCard";
 import WalletHistory from "@/components/wallet/WalletHistory";
 import { supabase } from "@/integrations/supabase/client";
+import { attachDirectory, fdb } from "@/lib/firestoreDb";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWallet } from "@/hooks/useWallet";
 import { useDoctorProfile } from "@/hooks/useDoctorProfile";
@@ -291,7 +292,7 @@ const Profile = () => {
   const fetchProfileAndOrders = async () => {
     try {
       // Fetch profile
-      const { data: profileData, error: profileError } = await supabase
+      const { data: profileData, error: profileError } = await fdb
         .from("profiles")
         .select("*")
         .eq("user_id", user?.id)
@@ -332,7 +333,7 @@ const Profile = () => {
       }
 
       // Fetch orders
-      const { data: ordersData, error: ordersError } = await supabase
+      const { data: orderRows, error: ordersError } = await fdb
         .from("orders")
         .select(`
           *,
@@ -345,8 +346,11 @@ const Profile = () => {
         .order("created_at", { ascending: false });
 
       if (ordersError) throw ordersError;
+      const ordersData = await attachDirectory(orderRows || [], {
+        foreignKey: "lab_id", as: "labs", table: "labs", columns: "id, name, logo_url",
+      });
       
-      const parsedOrders = (ordersData || []).map(o => ({
+      const parsedOrders = (ordersData || []).map((o: any) => ({
         ...o,
         tests: Array.isArray(o.tests) ? o.tests as unknown as OrderTest[] : []
       }));
@@ -371,7 +375,7 @@ const Profile = () => {
     
     setIsSaving(true);
     try {
-      const { error } = await supabase
+      const { error } = await fdb
         .from("profiles")
         .update({
           full_name: editForm.full_name.trim() || null,
@@ -411,13 +415,8 @@ const Profile = () => {
 
     setIsSaving(true);
     try {
-      const { error } = await supabase.auth.updateUser({
-        email: editForm.newEmail.trim(),
-      });
-
-      if (error) throw error;
-
-      toast.success("Verification email sent! Please check your new email to confirm the change.");
+      // Sign-in is Google-only, so the email always comes from the Google account.
+      toast.info("Your email comes from your Google account. Sign in with a different Google account to use another email.");
       setIsChangingEmail(false);
       setEditForm(prev => ({ ...prev, newEmail: "" }));
     } catch (error: any) {
@@ -435,7 +434,7 @@ const Profile = () => {
     try {
       const medicalData = JSON.stringify(medicalHistory);
       
-      const { error } = await supabase
+      const { error } = await fdb
         .from("profiles")
         .update({
           medical_history: medicalData,

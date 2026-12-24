@@ -25,6 +25,7 @@ import AppDownloadBanner from "@/components/home/AppDownloadBanner";
 import { useSectionConfig } from "@/hooks/useHomepageSections";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import { fdb } from "@/lib/firestoreDb";
 import myPakLabsLogo from "@/assets/mypaklabs-logo.jpeg";
 import { Star, ChevronRight, TrendingDown, Award, AlertTriangle, FlaskConical, Shield, Clock, Home, BadgePercent, CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -99,7 +100,7 @@ const Index = () => {
         if (user) {
           const {
             data
-          } = await supabase.from("profiles").select("full_name").eq("user_id", user.id).single();
+          } = await fdb.from("profiles").select("full_name").eq("user_id", user.id).maybeSingle();
           setProfile(data);
         }
 

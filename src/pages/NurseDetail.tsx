@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
+import { fdb } from "@/lib/firestoreDb";
+import { createNurseBooking } from "@/lib/bookingStore";
 import { generateBookingUniqueId } from "@/utils/generateBookingId";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWallet } from "@/hooks/useWallet";
@@ -86,6 +88,7 @@ interface HospitalAffiliation {
 
 const NurseDetail = () => {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { addCredits, creditsPerBooking, isEnabled: walletEnabled } = useWallet();
   const [nurse, setNurse] = useState<Nurse | null>(null);
@@ -118,7 +121,7 @@ const NurseDetail = () => {
         return;
       }
       
-      const { data, error } = await supabase
+      const { data, error } = await fdb
         .from("profiles")
         .select("full_name, phone, city, age, gender")
         .eq("user_id", user.id)
@@ -222,14 +225,20 @@ const NurseDetail = () => {
       return;
     }
 
+    if (!user) {
+      toast.error("Please sign in with Google to book a nurse");
+      navigate("/auth");
+      return;
+    }
+
     setSubmittingBooking(true);
     try {
       // Generate unique booking ID
       const uniqueId = await generateBookingUniqueId('nurse');
 
-      const { error } = await supabase.from("nurse_bookings").insert({
+      const { error } = await createNurseBooking({
         nurse_id: nurse.id,
-        patient_id: user?.id || null,
+        patient_id: user.id,
         patient_name: bookingForm.patient_name.trim(),
         patient_phone: bookingForm.patient_phone.trim(),
         patient_address: bookingForm.patient_address || null,
@@ -243,7 +252,7 @@ const NurseDetail = () => {
       if (error) throw error;
 
       // Send email notification to admin and customer
-      const { data: { user: authUser } } = await supabase.auth.getUser();
+      const authUser = user;
       sendAdminEmailNotification({
         type: 'nurse_booking',
         bookingId: uniqueId,

@@ -1,0 +1,159 @@
+rules_version = '2';
+
+// MyPakLabs database rules. Each collection mirrors one former Lovable Cloud table.
+// Only profiles and bookings are open to the app; everything else stays closed.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function claim(name) { return request.auth.token.get(name, null); }
+    function staff() { return signedIn() && (claim('admin') == true || claim('moderator') == true); }
+    function isDoctor(doctorId) { return signedIn() && claim('doctor') == true && claim('doctor_id') == doctorId; }
+    function isNurse(nurseId) { return signedIn() && claim('nurse') == true && claim('nurse_id') == nurseId; }
+    function isStore(storeId) { return signedIn() && claim('pharmacy') == true && claim('store_id') == storeId; }
+    function incoming() { return request.resource.data; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function isEmpty(name) { return incoming().get(name, null) == null; }
+    function slotKey(providerId, day, time) {
+      return (providerId + '_' + day + '_' + time).replace('/', '-');
+    }
+    function after(table, id) { return getAfter(/databases/$(database)/documents/$(table)/$(id)).data; }
+
+    // ---------- Profiles: each person reads and edits only their own ----------
+    match /profiles/{id} {
+      allow read: if signedIn() && (resource.data.user_id == uid() || staff());
+      allow create: if signedIn() && id == uid() && incoming().id == id && incoming().user_id == uid();
+      allow update: if staff()
+        || (signedIn() && resource.data.user_id == uid() && !changed().hasAny(['id', 'user_id', 'created_at']));
+      allow delete: if staff();
+    }
+
+    // ---------- Lab bookings ----------
+    match /orders/{id} {
+      allow read: if signedIn() && (resource.data.user_id == uid() || staff());
+      allow create: if signedIn() && incoming().id == id && incoming().user_id == uid()
+        && incoming().status == 'pending' && incoming().is_availed == false
+        && incoming().lab_id is string && incoming().unique_id is string
+        && incoming().tests is list && incoming().discounted_total is number;
+      // The customer may only mark the discount as used or cancel; prices and tests stay fixed.
+      allow update: if staff() || (signedIn() && resource.data.user_id == uid() && (
+        (changed().hasOnly(['is_availed', 'availed_at', 'updated_at']) && incoming().is_availed == true)
+        || (changed().hasOnly(['status', 'updated_at']) && incoming().status == 'cancelled'
+            && resource.data.status in ['pending', 'confirmed'])));
+      allow delete: if staff();
+    }
+
+    // ---------- Lab prescriptions awaiting review ----------
+    match /prescriptions/{id} {
+      allow read: if signedIn() && (resource.data.user_id == uid() || staff());
+      allow create: if signedIn() && incoming().id == id && incoming().user_id == uid()
+        && incoming().status == 'pending_review' && incoming().approved_tests == []
+        && incoming().image_url is string && incoming().image_url.matches('^' + uid() + '/.+')
+        && isEmpty('reviewed_by') && isEmpty('admin_notes');
+      allow update, delete: if staff();
+    }
+
+    // ---------- Doctor appointments, one booking per doctor, day and time ----------
+    match /appointments/{id} {
+      allow read: if signedIn()
+        && (resource.data.patient_id == uid() || staff() || isDoctor(resource.data.doctor_id));
+      allow create: if signedIn() && incoming().id == id && incoming().patient_id == uid()
+        && incoming().status == 'pending' && incoming().fee is number && incoming().fee >= 0
+        && isEmpty('prescription_url') && isEmpty('consultation_notes')
+        && after('appointment_slots',
+             slotKey(incoming().doctor_id, incoming().appointment_date, incoming().appointment_time)
+           ).appointment_id == id;
+      allow update: if staff()
+        || (isDoctor(resource.data.doctor_id) && !changed().hasAny(['id', 'patient_id', 'doctor_id']))
+        || (signedIn() && resource.data.patient_id == uid()
+            && changed().hasOnly(['status', 'cancellation_reason', 'cancelled_at', 'updated_at'])
+            && incoming().status == 'cancelled' && resource.data.status in ['pending', 'confirmed']);
+      allow delete: if staff();
+    }
+    match /appointment_slots/{slot} {
+      allow get: if signedIn();
+      allow list: if staff();
+      allow create: if signedIn() && incoming().patient_id == uid()
+        && after('appointments', incoming().appointment_id).patient_id == uid()
+        && after('appointments', incoming().appointment_id).status == 'pending'
+        && slot == slotKey(
+             after('appointments', incoming().appointment_id).doctor_id,
+             after('appointments', incoming().appointment_id).appointment_date,
+             after('appointments', incoming().appointment_id).appointment_time);
+      // A time is released only once its appointment is cancelled.
+      allow delete: if staff() || (signedIn()
+        && (resource.data.patient_id == uid() || isDoctor(resource.data.doctor_id))
+        && after('appointments', resource.data.appointment_id).status == 'cancelled');
+    }
+
+    // ---------- Home nurse bookings, one booking per nurse, day and time ----------
+    match /nurse_bookings/{id} {
+      allow read: if signedIn()
+        && (resource.data.patient_id == uid() || staff() || isNurse(resource.data.nurse_id));
+      allow create: if signedIn() && incoming().id == id && incoming().patient_id == uid()
+        && incoming().status == 'pending' && isEmpty('nurse_notes')
+        && incoming().patient_name is string && incoming().patient_phone is string
+        && after('nurse_booking_slots',
+             slotKey(incoming().nurse_id, incoming().preferred_date, incoming().preferred_time)
+           ).booking_id == id;
+      allow update: if staff()
+        || (isNurse(resource.data.nurse_id) && !changed().hasAny(['id', 'patient_id', 'nurse_id']))
+        || (signedIn() && resource.data.patient_id == uid()
+            && changed().hasOnly(['status', 'cancelled_at', 'updated_at'])
+            && incoming().status == 'cancelled' && resource.data.status in ['pending', 'confirmed']);
+      allow delete: if staff();
+    }
+    match /nurse_booking_slots/{slot} {
+      allow get: if signedIn();
+      allow list: if staff();
+      allow create: if signedIn() && incoming().patient_id == uid()
+        && after('nurse_bookings', incoming().booking_id).patient_id == uid()
+        && after('nurse_bookings', incoming().booking_id).status == 'pending'
+        && slot == slotKey(
+             after('nurse_bookings', incoming().booking_id).nurse_id,
+             after('nurse_bookings', incoming().booking_id).preferred_date,
+             after('nurse_bookings', incoming().booking_id).preferred_time);
+      allow delete: if staff() || (signedIn()
+        && (resource.data.patient_id == uid() || isNurse(resource.data.nurse_id))
+        && after('nurse_bookings', resource.data.booking_id).status == 'cancelled');
+    }
+
+    // ---------- Medicine orders ----------
+    match /medicine_orders/{id} {
+      allow read: if signedIn()
+        && (resource.data.user_id == uid() || staff() || isStore(resource.data.store_id));
+      allow create: if signedIn() && incoming().id == id && incoming().user_id == uid()
+        && incoming().status == 'pending' && incoming().store_id is string
+        && isEmpty('estimated_price') && isEmpty('final_price') && isEmpty('pharmacy_notes');
+      allow update: if staff()
+        || (isStore(resource.data.store_id) && !changed().hasAny(['id', 'user_id', 'store_id']))
+        || (signedIn() && resource.data.user_id == uid()
+            && changed().hasOnly(['status', 'cancellation_reason', 'cancelled_at', 'updated_at'])
+            && incoming().status == 'cancelled' && resource.data.status == 'pending');
+      allow delete: if staff();
+    }
+
+    // ---------- Emergency nursing history (new requests are not taken here yet) ----------
+    match /emergency_nursing_requests/{id} {
+      allow read: if signedIn() && (resource.data.patient_id == uid() || staff());
+      allow write: if staff();
+    }
+    match /nurse_offers/{id} {
+      allow get: if staff() || isNurse(resource.data.nurse_id) || (signedIn()
+        && get(/databases/$(database)/documents/emergency_nursing_requests/$(resource.data.request_id))
+             .data.patient_id == uid());
+      allow list, write: if staff();
+    }
+
+    // ---------- Running numbers for booking IDs: they can only go up by one ----------
+    match /counters/{key} {
+      allow get: if signedIn();
+      allow create: if signedIn() && incoming().keys().hasOnly(['value']) && incoming().value == 1;
+      allow update: if signedIn() && incoming().keys().hasOnly(['value'])
+        && incoming().value == resource.data.value + 1;
+    }
+
+    // Everything else stays closed until its screens are moved to Firebase.
+    match /{document=**} { allow read, write: if false; }
+  }
+}

@@ -8,6 +8,7 @@ import { isGoogleUser, toAppUser, rolesFromClaims } from "@/lib/firebaseAuthUser
 const mocks = vi.hoisted(() => ({ listener: null as any, login: vi.fn(), logout: vi.fn(), oldLogout: vi.fn(), unsubscribe: vi.fn() }));
 vi.mock("@/lib/firebase", () => ({ auth: {}, signInWithFirebaseGoogle: mocks.login, signOutFirebase: mocks.logout }));
 vi.mock("firebase/auth", () => ({ onIdTokenChanged: (_auth: any, listener: any) => { mocks.listener = listener; return mocks.unsubscribe; } }));
+vi.mock("@/lib/profileStore", () => ({ ensureProfile: async () => {} }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { signOut: mocks.oldLogout } } }));
 const googleUser = {
   uid: "preserved-user-id", email: "patient@example.com", displayName: "Patient", photoURL: null, phoneNumber: null,

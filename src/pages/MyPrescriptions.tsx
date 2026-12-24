@@ -12,6 +12,7 @@ import {
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import { supabase } from "@/integrations/supabase/client";
+import { attachDirectory, fdb } from "@/lib/firestoreDb";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSignedUrl } from "@/hooks/useSignedUrl";
 import { toast } from "sonner";
@@ -96,7 +97,7 @@ const MyPrescriptions = () => {
 
   const fetchPrescriptions = async () => {
     try {
-      const { data, error } = await supabase
+      const { data: rows, error } = await fdb
         .from("prescriptions")
         .select(`
           *,
@@ -109,8 +110,11 @@ const MyPrescriptions = () => {
         .order("created_at", { ascending: false });
 
       if (error) throw error;
+      const data = await attachDirectory(rows || [], {
+        foreignKey: "lab_id", as: "labs", table: "labs", columns: "id, name, discount_percentage",
+      });
       
-      const parsedData = (data || []).map(p => ({
+      const parsedData = (data || []).map((p: any) => ({
         ...p,
         approved_tests: Array.isArray(p.approved_tests) ? p.approved_tests as unknown as ApprovedTest[] : null
       }));

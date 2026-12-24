@@ -2076,7 +2076,7 @@ const handler = async (req: Request): Promise<Response> => {
     data.adminEmail = ADMIN_RECIPIENTS.includes(requestedAdmin) ? requestedAdmin : ADMIN_RECIPIENTS[0];
     data.patientEmail = await resolveCustomerEmail(supabase, caller, body);
     // Providers are only emailed about bookings the caller really made with them.
-    const mayNotifyProvider = caller.isStaff || await callerBookedProvider(supabase, caller.uid, data);
+    const mayNotifyProvider = caller.isStaff || await callerBookedProvider(supabase, caller.uid, data, caller.token);
     console.log("Notification request:", data.type, data.status ?? "pending");
 
     const isConfirmation = data.status === 'confirmed';

@@ -11,6 +11,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
+import { fdb } from "@/lib/firestoreDb";
+import { fileUrl, uploadFile } from "@/lib/firebaseFiles";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { sendAdminEmailNotification } from "@/utils/adminNotifications";
@@ -48,7 +50,7 @@ const OrderMedicine = () => {
   const { storeId } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   
   const [store, setStore] = useState<MedicalStore | null>(null);
   const [loading, setLoading] = useState(true);
@@ -71,13 +73,15 @@ const OrderMedicine = () => {
   const [orderNotes, setOrderNotes] = useState("");
 
   useEffect(() => {
+    // Wait until the saved Google sign-in has been restored before deciding.
+    if (authLoading) return;
     if (!user) {
       toast.error("Please login to order medicines");
       navigate("/auth");
       return;
     }
     if (storeId) fetchStore();
-  }, [storeId, user]);
+  }, [storeId, user, authLoading]);
 
   const fetchStore = async () => {
     try {
@@ -155,17 +159,9 @@ const OrderMedicine = () => {
       const fileExt = prescriptionFile.name.split('.').pop();
       const fileName = `${user.id}/${Date.now()}.${fileExt}`;
       
-      const { error } = await supabase.storage
-        .from("medicine-prescriptions")
-        .upload(fileName, prescriptionFile);
-      
-      if (error) throw error;
-      
-      const { data: { publicUrl } } = supabase.storage
-        .from("medicine-prescriptions")
-        .getPublicUrl(fileName);
-      
-      return publicUrl;
+      // The saved link lets the chosen pharmacy open the prescription.
+      const stored = await uploadFile(`medicine-prescriptions/${fileName}`, prescriptionFile);
+      return await fileUrl(stored);
     } catch (error) {
       console.error("Error uploading prescription:", error);
       throw error;
@@ -213,7 +209,7 @@ const OrderMedicine = () => {
       
       const orderId = generateUniqueId();
       
-      const { error } = await supabase.from("medicine_orders").insert({
+      const { error } = await fdb.from("medicine_orders").insert({
         user_id: user.id,
         store_id: store.id,
         unique_id: orderId,
@@ -227,7 +223,7 @@ const OrderMedicine = () => {
       if (error) throw error;
       
       // Get user profile for patient details
-      const { data: profile } = await supabase
+      const { data: profile } = await fdb
         .from("profiles")
         .select("full_name, phone")
         .eq("user_id", user.id)

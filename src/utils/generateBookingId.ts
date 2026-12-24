@@ -1,42 +1,22 @@
-import { supabase } from "@/integrations/supabase/client";
+import { formatSequence, nextSequence } from "@/lib/bookingStore";
 
-/**
- * Generates a unique booking ID using database function
- * Doctor: MPL-DD-DR-NNNNN
- * Nurse: MPL-DD-NS-NNNNN
- */
-export const generateBookingUniqueId = async (type: 'doctor' | 'nurse'): Promise<string> => {
-  try {
-    const { data, error } = await supabase.rpc('generate_booking_unique_id', {
-      booking_type: type
-    });
-
-    if (error) {
-      console.error("Error generating booking ID:", error);
-      // Fallback to client-side generation
-      return generateFallbackId(type);
-    }
-
-    return data as string;
-  } catch (error) {
-    console.error("Error calling generate_booking_unique_id:", error);
-    return generateFallbackId(type);
-  }
+/** Day of the month in Pakistan time (UTC+5), two digits. */
+const pakistanDay = () => {
+  const now = new Date();
+  const utc = now.getTime() + now.getTimezoneOffset() * 60000;
+  return new Date(utc + 5 * 60 * 60000).getDate().toString().padStart(2, "0");
 };
 
 /**
- * Fallback client-side ID generation if database function fails
+ * Generates a unique booking ID from a running number kept in Firebase.
+ * Doctor: MPL-DD-DR-NNNNN, Nurse: MPL-DD-NS-NNNNN
  */
-const generateFallbackId = (type: 'doctor' | 'nurse'): string => {
-  const now = new Date();
-  // Get Pakistan time (UTC+5)
-  const pktOffset = 5 * 60;
-  const utc = now.getTime() + (now.getTimezoneOffset() * 60000);
-  const pktTime = new Date(utc + (pktOffset * 60000));
-  
-  const day = pktTime.getDate().toString().padStart(2, '0');
-  const prefix = type === 'doctor' ? 'DR' : 'NS';
-  const randomNum = Math.floor(Math.random() * 99999) + 1;
-  
-  return `MPL-${day}-${prefix}-${randomNum.toString().padStart(5, '0')}`;
+export const generateBookingUniqueId = async (type: "doctor" | "nurse"): Promise<string> => {
+  const prefix = `MPL-${pakistanDay()}-${type === "doctor" ? "DR" : "NS"}`;
+  try {
+    return formatSequence(prefix, await nextSequence(prefix));
+  } catch (error) {
+    console.error("Error generating booking ID:", error);
+    return formatSequence(prefix, Math.floor(Math.random() * 99999) + 1);
+  }
 };

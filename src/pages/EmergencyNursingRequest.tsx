@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { fdb } from "@/lib/firestoreDb";
 import { useAuth } from "@/contexts/AuthContext";
 import { useGeolocation } from "@/hooks/useGeolocation";
 import Navbar from "@/components/layout/Navbar";
@@ -79,7 +80,7 @@ export default function EmergencyNursingRequest() {
     const fetchProfile = async () => {
       if (!user) return;
       
-      const { data } = await supabase
+      const { data } = await fdb
         .from("profiles")
         .select("full_name, phone, city")
         .eq("user_id", user.id)

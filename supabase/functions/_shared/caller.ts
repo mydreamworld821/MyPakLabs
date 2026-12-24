@@ -12,6 +12,8 @@ export interface Caller {
   uid: string;
   email: string | null;
   isStaff: boolean;
+  /** The verified Firebase ID token, used to read the caller's own Firebase records. */
+  token: string;
 }
 
 // deno-lint-ignore no-explicit-any
@@ -36,7 +38,7 @@ export async function authenticate(req: Request): Promise<Caller | null> {
     const email = typeof payload.email === "string" && payload.email_verified === true
       ? payload.email.toLowerCase()
       : null;
-    return { uid: payload.sub, email, isStaff: payload.admin === true || payload.moderator === true };
+    return { uid: payload.sub, email, isStaff: payload.admin === true || payload.moderator === true, token };
   } catch {
     return null;
   }
@@ -79,23 +81,63 @@ export async function isProviderOfPatient(admin: Admin, uid: string, patientId: 
   return (await Promise.all(checks)).some(Boolean);
 }
 
+/**
+ * True when the caller has a matching record in Firebase, where bookings are saved.
+ * The read uses the caller's own token, so Firebase rules decide what they may see.
+ */
+async function inFirebase(token: string | undefined, table: string, filters: Record<string, string>): Promise<boolean> {
+  if (!token) return false;
+  try {
+    const response = await fetch(
+      `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/default/documents:runQuery`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: table }],
+            where: {
+              compositeFilter: {
+                op: "AND",
+                filters: Object.entries(filters).map(([field, value]) => ({
+                  fieldFilter: { field: { fieldPath: field }, op: "EQUAL", value: { stringValue: value } },
+                })),
+              },
+            },
+            limit: 1,
+          },
+        }),
+      },
+    );
+    if (!response.ok) return false;
+    const rows = await response.json();
+    return Array.isArray(rows) && rows.some((row) => row?.document);
+  } catch {
+    return false;
+  }
+}
+
 /** True when the caller really has a booking with the provider a notification is about. */
 export async function callerBookedProvider(
   admin: Admin,
   uid: string,
   data: { type?: string; doctorId?: string; nurseId?: string; storeId?: string },
+  token?: string,
 ): Promise<boolean> {
   if (!isUuid(uid)) return false;
   switch (data.type) {
     case "doctor_appointment":
-      return isUuid(data.doctorId) &&
-        exists(admin.from("appointments").select("id").eq("patient_id", uid).eq("doctor_id", data.doctorId).limit(1));
+      return isUuid(data.doctorId) && (
+        await inFirebase(token, "appointments", { patient_id: uid, doctor_id: data.doctorId }) ||
+        await exists(admin.from("appointments").select("id").eq("patient_id", uid).eq("doctor_id", data.doctorId).limit(1)));
     case "nurse_booking":
-      return isUuid(data.nurseId) &&
-        exists(admin.from("nurse_bookings").select("id").eq("patient_id", uid).eq("nurse_id", data.nurseId).limit(1));
+      return isUuid(data.nurseId) && (
+        await inFirebase(token, "nurse_bookings", { patient_id: uid, nurse_id: data.nurseId }) ||
+        await exists(admin.from("nurse_bookings").select("id").eq("patient_id", uid).eq("nurse_id", data.nurseId).limit(1)));
     case "medicine_order":
-      return isUuid(data.storeId) &&
-        exists(admin.from("medicine_orders").select("id").eq("user_id", uid).eq("store_id", data.storeId).limit(1));
+      return isUuid(data.storeId) && (
+        await inFirebase(token, "medicine_orders", { user_id: uid, store_id: data.storeId }) ||
+        await exists(admin.from("medicine_orders").select("id").eq("user_id", uid).eq("store_id", data.storeId).limit(1)));
     case "emergency_request":
       return exists(admin.from("emergency_nursing_requests").select("id").eq("patient_id", uid).eq("status", "live").limit(1));
     default:

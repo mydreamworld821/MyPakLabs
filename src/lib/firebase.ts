@@ -66,38 +66,43 @@ export const getFirebaseMessaging = () => {
   return messaging;
 };
 
+/** Browsers refuse the notification prompt inside an embedded preview; it needs the app in its own tab. */
+export const isEmbeddedPreview = () => {
+  try {
+    return window.top !== window.self;
+  } catch {
+    return true;
+  }
+};
+
 // Get FCM token for push notifications
 export const getFCMToken = async (): Promise<string | null> => {
   const fcmMessaging = getFirebaseMessaging();
-  if (!fcmMessaging) {
-    console.log("Firebase Messaging not supported");
+  if (!fcmMessaging || !("Notification" in window) || isEmbeddedPreview()) {
+    console.log("Push notifications are not available here");
     return null;
   }
 
   try {
-    // Request notification permission first
-    const permission = await Notification.requestPermission();
+    const permission =
+      Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
     if (permission !== "granted") {
       console.log("Notification permission denied");
       return null;
     }
 
-    // Get registration for the service worker
     const registration = await navigator.serviceWorker.ready;
-    const vapidKey = import.meta.env["VITE_FIREBASE_VAPID_KEY"];
-    if (!vapidKey) {
-      console.warn("Firebase Web Push VAPID key is not configured for mypaklabs-4e035");
-      return null;
-    }
-    
-    // Get FCM token
-    const token = await getToken(fcmMessaging, {
-      vapidKey,
+    // The web push key from the messaging connection when it includes web push;
+    // without one Firebase falls back to the project's default key.
+    const vapidKey: string | undefined =
+      import.meta.env["VITE_LOVABLE_CONNECTOR_FIREBASE_MESSAGING_VAPID_KEY"] ||
+      import.meta.env["VITE_FIREBASE_VAPID_KEY"] ||
+      undefined;
+
+    return await getToken(fcmMessaging, {
+      ...(vapidKey ? { vapidKey } : {}),
       serviceWorkerRegistration: registration,
     });
-
-    console.log("FCM Token:", token);
-    return token;
   } catch (error) {
     console.error("Error getting FCM token:", error);
     return null;

@@ -13,6 +13,7 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { supabase } from "@/integrations/supabase/client";
+import { notifyBooking, PUSH_TABLES } from "@/lib/bookingPush";
 
 /**
  * Firebase is the primary store for profiles and bookings.
@@ -186,6 +187,7 @@ class Builder implements PromiseLike<Result<any>> {
         const list = Array.isArray(this.payload) ? this.payload : [this.payload as Row];
         const rows = list.map((row) => withDefaults(this.table, row));
         for (const row of rows) await setDoc(doc(db, this.table, row.id), row);
+        if (PUSH_TABLES.includes(this.table)) void notifyBooking(this.table, rows.map((row) => row.id), "created");
         return this.shape(rows);
       }
 
@@ -204,6 +206,10 @@ class Builder implements PromiseLike<Result<any>> {
       if (patch.status === "cancelled" && (this.table === "appointments" || this.table === "nurse_bookings")) {
         const { releaseSlot } = await import("@/lib/bookingStore");
         for (const id of ids) await releaseSlot(this.table, id);
+      }
+      // Each booking has its own patient, so every changed booking is announced on its own.
+      if (typeof patch.status === "string" && PUSH_TABLES.includes(this.table)) {
+        for (const id of ids.slice(0, 10)) void notifyBooking(this.table, id, "updated");
       }
       return { data: null, error: null };
     } catch (error) {

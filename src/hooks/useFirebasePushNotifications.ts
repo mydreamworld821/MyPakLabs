@@ -4,8 +4,10 @@ import { supabase } from '@/integrations/supabase/client';
 import { 
   getFCMToken, 
   onForegroundMessage, 
-  isMessagingSupported 
+  isMessagingSupported,
+  isEmbeddedPreview
 } from '@/lib/firebase';
+import { invokeFunction } from '@/lib/invokeFunction';
 import { useAuth } from '@/contexts/AuthContext';
 import { 
   showLocalNotification, 
@@ -136,37 +138,50 @@ export const useFirebasePushNotifications = (options: UseFCMOptions = {}) => {
     };
   }, [user]);
 
-  // Save FCM token to database
-  const saveTokenToDatabase = useCallback(async (token: string) => {
-    if (!user) return;
-
+  // Save this device for the signed-in account; the backend verifies who is asking.
+  const saveTokenToDatabase = useCallback(async (token: string): Promise<boolean> => {
+    if (!user) return false;
     try {
-      const { error } = await supabase
-        .from('fcm_tokens')
-        .upsert(
-          {
-            user_id: user.id,
-            token: token,
-            device_type: /Mobile|Android|iPhone/i.test(navigator.userAgent) ? 'mobile' : 'web',
-            is_active: true,
-          },
-          { onConflict: 'user_id,token' }
-        );
-
+      const { error } = await invokeFunction('push-notify', {
+        body: {
+          action: 'register',
+          token,
+          deviceType: /Mobile|Android|iPhone/i.test(navigator.userAgent) ? 'mobile' : 'web',
+        },
+      });
       if (error) {
         console.error('Error saving FCM token:', error);
-      } else {
-        console.log('FCM token saved to database');
+        return false;
       }
+      return true;
     } catch (error) {
       console.error('Error saving FCM token:', error);
+      return false;
     }
   }, [user]);
+
+  // Someone who already allowed notifications keeps receiving them after signing in again.
+  useEffect(() => {
+    if (!user || !isSupported || isEmbeddedPreview()) return;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    let cancelled = false;
+    getFCMToken().then((token) => {
+      if (!token || cancelled) return;
+      setFcmToken(token);
+      saveTokenToDatabase(token);
+    });
+    return () => { cancelled = true; };
+  }, [user, isSupported, saveTokenToDatabase]);
 
   // Request permission and get token
   const requestPermissionAndGetToken = useCallback(async (): Promise<string | null> => {
     if (!isSupported) {
       toast.error('Push notifications are not supported in this browser');
+      return null;
+    }
+
+    if (isEmbeddedPreview()) {
+      toast.info('Open MyPakLabs in its own browser tab to turn on notifications.');
       return null;
     }
 
@@ -178,10 +193,9 @@ export const useFirebasePushNotifications = (options: UseFCMOptions = {}) => {
       if (token) {
         setFcmToken(token);
         setPermission('granted');
-        toast.success('Push notifications enabled! 🔔');
-        
-        // Save token to database
-        await saveTokenToDatabase(token);
+        const saved = await saveTokenToDatabase(token);
+        if (saved) toast.success('Push notifications enabled! 🔔');
+        else toast.error('Notifications are allowed, but this device could not be saved. Please try again.');
         
         return token;
       } else {

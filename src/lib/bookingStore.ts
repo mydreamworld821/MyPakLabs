@@ -1,6 +1,7 @@
 import { deleteDoc, doc, getDoc, runTransaction, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { withDefaults } from "@/lib/firestoreDb";
+import { notifyBooking } from "@/lib/bookingPush";
 import { supabase } from "@/integrations/supabase/client";
 import { availableVisitTimes, leaveOn, overlapsBooked, slotLength, slotTimes, visitsProblem } from "@/lib/visits";
 
@@ -60,6 +61,7 @@ const createWithSlot = async (kind: Kind, input: Row): Promise<Result> => {
       created_at: row.created_at,
     });
     await batch.commit();
+    void notifyBooking(k.table, row.id, "created");
     return { data: row, error: null };
   } catch (error) {
     console.error(`Saving ${k.table} failed:`, error);
@@ -83,6 +85,7 @@ const cancelWithSlot = async (kind: Kind, id: string, extra: Row = {}): Promise<
     batch.update(ref, { status: "cancelled", cancelled_at: now, updated_at: now, ...extra });
     if (held.exists() && held.data()[k.link] === id) batch.delete(lock);
     await batch.commit();
+    void notifyBooking(k.table, id, "updated");
     return { error: null };
   } catch (error) {
     console.error(`Cancelling ${k.table} failed:`, error);
@@ -160,6 +163,7 @@ export const createNurseVisits = async (inputs: Row[]): Promise<{ data: Row[] | 
         });
       }
     });
+    void notifyBooking(k.table, rows.map(row => row.id), "created");
     return { data: rows, error: null };
   } catch (error) {
     console.error("Saving nurse visits failed:", error);

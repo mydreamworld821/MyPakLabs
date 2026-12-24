@@ -2,6 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
 import { authenticate, relatedUserIds } from "../_shared/caller.ts";
 import { memberAlert } from "./content.ts";
+import { sendToTokens } from "../_shared/push.ts";
 
 const PayloadSchema = z.object({
   title: z.string().trim().min(1).max(200),
@@ -36,16 +37,6 @@ Deno.serve(async (req) => {
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const firebaseServerKey = Deno.env.get("FIREBASE_SERVER_KEY");
-
-    if (!firebaseServerKey) {
-      console.error("FIREBASE_SERVER_KEY not configured");
-      return new Response(
-        JSON.stringify({ error: "FCM not configured" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     const json = (status: number, payload: unknown) =>
@@ -108,124 +99,22 @@ Deno.serve(async (req) => {
 
     console.log(`Sending FCM notification to ${tokens.length} devices`);
 
-    // Determine notification priority and settings based on type
-    const notifType = payload.data?.type || 'system';
-    const isEmergency = notifType === 'emergency';
-    const isChat = notifType === 'chat';
-    
-    // Use DATA-ONLY payload for client-side notification creation
-    // This gives us full control over notification display
-    const results = await Promise.allSettled(
-      tokens.map(async (token) => {
-        const fcmPayload: Record<string, any> = {
-          to: token,
-          // DATA-ONLY: Let client create notification locally
-          data: {
-            ...payload.data,
-            type: notifType,
-            title: payload.title,
-            body: payload.body,
-            timestamp: Date.now().toString(),
-          },
-          // High priority for immediate delivery
-          priority: isEmergency ? "high" : "high",
-          // Time to live - 0 for immediate, higher for less urgent
-          time_to_live: isEmergency ? 0 : (isChat ? 300 : 3600),
-          // Android specific
-          android: {
-            priority: isEmergency ? "high" : "high",
-            ttl: isEmergency ? "0s" : (isChat ? "300s" : "3600s"),
-            // For data-only messages, we don't include notification key
-            // This forces the client to handle display
-          },
-          // iOS/APNs specific
-          apns: {
-            headers: {
-              "apns-priority": isEmergency ? "10" : "10",
-              "apns-push-type": "background",
-            },
-            payload: {
-              aps: {
-                "content-available": 1,
-                // For data-only, we use content-available for background delivery
-                // Client creates notification locally
-              },
-            },
-          },
-        };
-
-        // For emergency, add notification payload for backup
-        // In case client app is killed/not running
-        if (isEmergency) {
-          fcmPayload.notification = {
-            title: payload.title,
-            body: payload.body,
-            icon: "/images/mypaklabs-logo.png",
-            sound: "default",
-            badge: "1",
-          };
-          fcmPayload.android.notification = {
-            sound: "default",
-            priority: "max",
-            visibility: "public",
-            channel_id: "emergency_nursing",
-            default_vibrate_timings: true,
-            default_sound: true,
-          };
-          fcmPayload.apns.payload.aps = {
-            alert: {
-              title: payload.title,
-              body: payload.body,
-            },
-            sound: "default",
-            badge: 1,
-            "interruption-level": "critical",
-          };
-        }
-
-        const response = await fetch("https://fcm.googleapis.com/fcm/send", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `key=${firebaseServerKey}`,
-          },
-          body: JSON.stringify(fcmPayload),
-        });
-
-        const result = await response.json();
-
-        // Handle invalid tokens
-        if (result.failure && result.results) {
-          for (const res of result.results) {
-            if (res.error === "NotRegistered" || res.error === "InvalidRegistration") {
-              await supabase
-                .from("fcm_tokens")
-                .update({ is_active: false })
-                .eq("token", token);
-              console.log("Marked invalid token as inactive:", token.substring(0, 20) + "...");
-            }
-          }
-        }
-
-        return { token: token.substring(0, 20) + "...", result };
-      })
+    // Data-only alerts through the linked messaging connection; each device builds its own notification.
+    const notifType = payload.data?.type || "system";
+    const isEmergency = notifType === "emergency" || notifType === "emergency_request";
+    const result = await sendToTokens(
+      supabase,
+      tokens,
+      { title: payload.title, body: payload.body, data: { ...(payload.data ?? {}), type: notifType } },
+      { ttlSeconds: isEmergency ? 600 : notifType === "chat" ? 300 : 3600 },
     );
+    console.log(`FCM notification sent: ${result.sentCount}/${result.totalTokens} successful`);
 
-    const successCount = results.filter((r) => r.status === "fulfilled").length;
-    console.log(`FCM notification sent: ${successCount}/${tokens.length} successful`);
-
-    return new Response(
-      JSON.stringify({
-        success: true,
-        sentCount: successCount,
-        totalTokens: tokens.length,
-      }),
-      { headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
+    return json(200, { success: true, ...result });
   } catch (error: unknown) {
     console.error("Error sending FCM notification:", error);
     return new Response(
-      JSON.stringify({ error: "Failed to send notification" }),
+      JSON.stringify({ error: error instanceof Error ? error.message : "Failed to send notification" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }

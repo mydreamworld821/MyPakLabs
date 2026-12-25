@@ -1,4 +1,5 @@
 import { invokeFunction } from "@/lib/invokeFunction";
+import { bookingPatient } from "@/lib/bookingPeople";
 import { useState, useEffect, useRef } from "react";
 import { format, parseISO, isToday, isFuture, isPast } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
@@ -64,6 +65,7 @@ interface Appointment {
   patient?: {
     full_name: string | null;
     phone: string | null;
+    booked_by?: string | null;
   };
 }
 
@@ -147,10 +149,10 @@ const DoctorAppointmentsTab = ({ doctorId, isApproved }: DoctorAppointmentsTabPr
       if (error) throw error;
 
       // The booking carries the patient's name and phone as given when it was made.
-      setAppointments(((data || []) as any[]).map((apt) => ({
-        ...apt,
-        patient: { full_name: apt.patient_name ?? null, phone: apt.patient_phone ?? null },
-      })));
+      setAppointments(((data || []) as any[]).map((apt) => {
+        const who = bookingPatient(apt);
+        return { ...apt, patient: { full_name: who.name, phone: who.phone, booked_by: who.bookedBy } };
+      }));
     } catch (error: any) {
       console.error("Error fetching appointments:", error);
       toast.error(error?.message || "Failed to load appointments");
@@ -350,6 +352,9 @@ const DoctorAppointmentsTab = ({ doctorId, isApproved }: DoctorAppointmentsTabPr
                 <span className="font-medium text-sm">
                   {appointment.patient?.full_name || "Unknown Patient"}
                 </span>
+                {appointment.patient?.booked_by && (
+                  <span className="text-xs text-muted-foreground">Booked by {appointment.patient.booked_by}</span>
+                )}
                 <Badge className={`text-xs ${statusConfig[appointment.status].className}`}>
                   {statusConfig[appointment.status].label}
                 </Badge>

@@ -31,7 +31,9 @@ service cloud.firestore {
     function after(table, id) { return getAfter(/databases/$(database)/documents/$(table)/$(id)).data; }
 
     // ---------- Profiles: each person reads and edits only their own ----------
+    // The website and the mobile app share one profile per person, saved under the person's own account ID.
     match /profiles/{id} {
+      allow get: if signedIn() && id == uid();
       allow read: if signedIn() && (resource.data.user_id == uid() || staff());
       allow create: if signedIn() && id == uid() && incoming().id == id && incoming().user_id == uid();
       allow update: if staff()
@@ -179,6 +181,27 @@ service cloud.firestore {
       allow create: if signedIn() && incoming().keys().hasOnly(['value']) && incoming().value == 1;
       allow update: if signedIn() && incoming().keys().hasOnly(['value'])
         && incoming().value == resource.data.value + 1;
+    }
+
+    // ---------- Used by the mobile app only ----------
+    // A person's private notes and synced lists; nothing here grants a role or holds money.
+    match /users/{userId} {
+      allow read, write: if signedIn() && userId == uid();
+      allow read: if staff();
+      match /{document=**} {
+        allow read, write: if signedIn() && userId == uid();
+        allow read: if staff();
+      }
+    }
+    // Read-only copies of the public directories; the live ones are kept in Lovable Cloud.
+    match /doctor_specializations/{id} { allow read: if signedIn(); }
+    match /doctor_practice_locations/{id} { allow read: if signedIn(); }
+    match /commission_settings/{id} { allow read: if signedIn(); }
+    match /doctors/{id} {
+      allow read: if signedIn() && (resource.data.status == 'approved' || resource.data.user_id == uid() || staff());
+    }
+    match /medical_stores/{id} {
+      allow read: if signedIn() && (resource.data.status == 'approved' || resource.data.user_id == uid() || staff());
     }
 
     // Everything else stays closed until its screens are moved to Firebase.

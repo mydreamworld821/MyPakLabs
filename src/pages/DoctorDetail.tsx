@@ -13,6 +13,7 @@ import { createAppointment, SLOT_TAKEN } from "@/lib/bookingStore";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWallet } from "@/hooks/useWallet";
 import { toast } from "@/hooks/use-toast";
+import { Input } from "@/components/ui/input";
 import { format, startOfDay } from "date-fns";
 import { sendAdminEmailNotification } from "@/utils/adminNotifications";
 import { generateBookingUniqueId } from "@/utils/generateBookingId";
@@ -95,6 +96,8 @@ const DoctorDetail = () => {
   const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null);
   const [consultationType, setConsultationType] = useState<"physical" | "online">("physical");
   const [isBooking, setIsBooking] = useState(false);
+  // Filled in only when the appointment is for someone other than the account holder.
+  const [otherPatientName, setOtherPatientName] = useState("");
   const [userProfile, setUserProfile] = useState<{
     full_name: string | null;
     phone: string | null;
@@ -405,6 +408,7 @@ const DoctorDetail = () => {
         }
       }
 
+      const accountName = userProfile?.full_name || authUser.user_metadata?.full_name || authUser.email?.split('@')[0] || null;
       const { error } = await createAppointment({
           doctor_id: doctor.id,
           patient_id: authUser.id,
@@ -414,7 +418,8 @@ const DoctorDetail = () => {
           fee,
           status: "pending",
           unique_id: uniqueId,
-          patient_name: userProfile?.full_name || authUser.email?.split('@')[0] || null,
+          patient_name: otherPatientName.trim() || accountName,
+          booked_by_name: accountName,
           patient_phone: userProfile?.phone || null,
           ...locationData,
       });
@@ -433,7 +438,7 @@ const DoctorDetail = () => {
       sendAdminEmailNotification({
         type: 'doctor_appointment',
         bookingId: uniqueId,
-        patientName: userProfile?.full_name || authUser.email?.split('@')[0] || 'Patient',
+        patientName: otherPatientName.trim() || accountName || 'Patient',
         patientPhone: userProfile?.phone || undefined,
         patientEmail: authUser.email || undefined,
         patientAge: userProfile?.age || undefined,
@@ -987,6 +992,18 @@ const DoctorDetail = () => {
                         {selectedLocation.location_name}
                       </p>
                     )}
+                    <div className="mb-3 space-y-1">
+                      <label htmlFor="other-patient-name" className="text-xs text-muted-foreground">
+                        Patient name (only if booking for someone else)
+                      </label>
+                      <Input
+                        id="other-patient-name"
+                        value={otherPatientName}
+                        onChange={(e) => setOtherPatientName(e.target.value.slice(0, 80))}
+                        placeholder={userProfile?.full_name || "Patient's full name"}
+                        className="h-9 text-sm"
+                      />
+                    </div>
                     <Button 
                       className="w-full text-sm"
                       onClick={handleBookAppointment}

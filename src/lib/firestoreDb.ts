@@ -14,6 +14,7 @@ import {
 import { db } from "@/lib/firebase";
 import { supabase } from "@/integrations/supabase/client";
 import { notifyBooking, PUSH_TABLES } from "@/lib/bookingPush";
+import { plainRow } from "@/lib/firestoreValues";
 
 /**
  * Firebase is the primary store for profiles and bookings.
@@ -142,13 +143,13 @@ class Builder implements PromiseLike<Result<any>> {
     // A lookup by ID reads that one record directly.
     if (this.filters.length === 1 && this.filters[0].field === "id" && this.filters[0].op === "==") {
       const snap = await getDoc(doc(db, this.table, String(this.filters[0].value)));
-      return snap.exists() ? [{ id: snap.id, ...snap.data() } as Row] : [];
+      return snap.exists() ? [plainRow({ id: snap.id, ...snap.data() } as Row)] : [];
     }
     const constraints: QueryConstraint[] = this.filters
       .filter((f) => f.op === "==")
       .map((f) => where(f.field, "==", f.value));
     const snapshot = await getDocs(query(collection(db, this.table), ...constraints));
-    let rows = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as Row);
+    let rows = snapshot.docs.map((d) => plainRow({ id: d.id, ...d.data() } as Row));
     for (const f of this.filters) {
       if (f.op === "!=") rows = rows.filter((r) => r[f.field] !== f.value);
       if (f.op === "in") rows = rows.filter((r) => (f.value as unknown[]).includes(r[f.field]));
@@ -237,7 +238,7 @@ export const watchNewRows = (table: string, onAdded: (row: Row) => void) => {
   return onSnapshot(
     query(collection(db, table), where("created_at", ">", since)),
     (snapshot) => snapshot.docChanges().forEach((change) => {
-      if (change.type === "added") onAdded({ id: change.doc.id, ...change.doc.data() });
+      if (change.type === "added") onAdded(plainRow({ id: change.doc.id, ...change.doc.data() }));
     }),
     (error) => console.error(`Live updates for ${table} stopped:`, error),
   );

@@ -28,7 +28,7 @@ export const useDoctorProfile = () => {
         const { data, error } = await supabase
           .from("doctors")
           .select("id, full_name, status, photo_url, specialization:doctor_specializations(name)")
-          .eq("user_id", user.id)
+          .eq("firebase_uid", user.id)
           .maybeSingle();
 
         if (error) throw error;

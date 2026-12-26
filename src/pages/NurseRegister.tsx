@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { supabase } from "@/integrations/supabase/client";
+import { submitRegistration, uploadRegistrationDocument, uploadRegistrationPicture } from "@/lib/providerRegistration";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { 
@@ -181,21 +181,9 @@ const NurseRegister = () => {
     
     setUploadingField(field);
     try {
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${user.id}/${field}-${Date.now()}.${fileExt}`;
-      
-      const { error: uploadError } = await supabase.storage
-        .from(bucket)
-        .upload(fileName, file);
-
-      if (uploadError) throw uploadError;
-
-      if (isPublic) {
-        const { data: urlData } = supabase.storage.from(bucket).getPublicUrl(fileName);
-        handleInputChange(field, urlData.publicUrl);
-      } else {
-        handleInputChange(field, fileName);
-      }
+      handleInputChange(field, isPublic
+        ? await uploadRegistrationPicture(bucket, user.id, field, file)
+        : await uploadRegistrationDocument(bucket, user.id, field, file));
       toast.success("File uploaded successfully");
     } catch (error: any) {
       toast.error(error.message || "Failed to upload file");
@@ -284,8 +272,7 @@ const NurseRegister = () => {
 
     setIsLoading(true);
     try {
-      const { data: nurseData, error } = await supabase.from("nurses").insert({
-        user_id: user.id,
+      const { error } = await submitRegistration("nurse", {
         full_name: formData.full_name.trim(),
         cnic: formData.cnic || null,
         gender: formData.gender,
@@ -321,26 +308,13 @@ const NurseRegister = () => {
         terms_accepted: formData.terms_accepted,
         background_check_consent: formData.background_check_consent,
         ethics_accepted: formData.ethics_accepted,
-        status: "pending",
-      }).select("id").single();
+      }, selectedHospitals.filter(h => !h.is_custom).map(h => ({
+        hospital_id: h.hospital_id,
+        department: h.department || null,
+        is_current: h.is_current,
+      })));
 
       if (error) throw error;
-
-      // Save hospital associations (only for hospitals from database, not custom ones)
-      if (nurseData && selectedHospitals.length > 0) {
-        const hospitalAssociations = selectedHospitals
-          .filter(h => !h.is_custom)
-          .map(h => ({
-            nurse_id: nurseData.id,
-            hospital_id: h.hospital_id,
-            department: h.department || null,
-            is_current: h.is_current,
-          }));
-
-        if (hospitalAssociations.length > 0) {
-          await supabase.from("nurse_hospitals").insert(hospitalAssociations);
-        }
-      }
 
       toast.success("Registration submitted successfully! We'll review your profile within 24-48 hours.");
       navigate("/");

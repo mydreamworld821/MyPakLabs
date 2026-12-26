@@ -118,7 +118,7 @@ export const createNurseVisits = async (inputs: Row[]): Promise<{ data: Row[] | 
     if (rows.some(row => row.nurse_id !== rows[0].nurse_id)) throw new Error("Choose one nurse for this request.");
     // Never trust the profile that was loaded when the booking window first opened.
     const { data: nurse, error } = await supabase.from("public_nurses")
-      .select("id, user_id, status, available_days, available_shifts, slot_minutes, leave_days")
+      .select("id, user_id, firebase_uid, status, available_days, available_shifts, slot_minutes, leave_days")
       .eq("id", rows[0].nurse_id).maybeSingle();
     if (error || !nurse) throw new Error("Availability could not be checked. Please try again.");
     if (nurse.status !== "approved") throw new Error("This nurse is not accepting bookings.");
@@ -132,7 +132,7 @@ export const createNurseVisits = async (inputs: Row[]): Promise<{ data: Row[] | 
         throw new Error("The nurse changed the visit length. Please reopen the booking window.");
       }
       row.duration_minutes = slotLength(nurse.slot_minutes);
-      row.nurse_user_id = nurse.user_id;
+      row.nurse_user_id = nurse.firebase_uid ?? nurse.user_id;
     }
     const allTimes = [...new Set([30, 45, 60].flatMap(slotTimes))];
     const days = [...new Set(rows.map(row => row.preferred_date))];

@@ -85,7 +85,7 @@ export const useChat = (options: UseChatOptions = {}) => {
       const { data: doctor } = await supabase
         .from('doctors')
         .select('id')
-        .eq('user_id', user.id)
+        .eq('firebase_uid', user.id)
         .eq('status', 'approved')
         .maybeSingle();
       

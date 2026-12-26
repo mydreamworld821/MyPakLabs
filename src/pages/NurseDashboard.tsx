@@ -420,7 +420,7 @@ const NurseDashboard = () => {
       const { data: nurseData } = await supabase
         .from("nurses")
         .select("id")
-        .eq("user_id", user.id)
+        .eq("firebase_uid", user.id)
         .single();
 
       if (!nurseData) return;

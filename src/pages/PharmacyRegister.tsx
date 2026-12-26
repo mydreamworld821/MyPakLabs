@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { supabase } from "@/integrations/supabase/client";
+import { submitRegistration, uploadRegistrationPicture } from "@/lib/providerRegistration";
 import { useAuth } from "@/contexts/AuthContext";
 import { useGeolocation } from "@/hooks/useGeolocation";
 import { toast } from "sonner";
@@ -89,20 +89,7 @@ const PharmacyRegister = () => {
     
     setUploadingField(field);
     try {
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${user.id}/${field}-${Date.now()}.${fileExt}`;
-      
-      const { error: uploadError } = await supabase.storage
-        .from('pharmacy-images')
-        .upload(fileName, file);
-
-      if (uploadError) throw uploadError;
-
-      const { data: urlData } = supabase.storage
-        .from('pharmacy-images')
-        .getPublicUrl(fileName);
-
-      handleInputChange(field, urlData.publicUrl);
+      handleInputChange(field, await uploadRegistrationPicture("pharmacy-images", user.id, field, file));
       toast.success("Image uploaded successfully");
     } catch (error: any) {
       toast.error(error.message || "Failed to upload image");
@@ -174,8 +161,7 @@ const PharmacyRegister = () => {
 
     setIsLoading(true);
     try {
-      const { error } = await supabase.from("medical_stores").insert({
-        user_id: user.id,
+      const { error } = await submitRegistration("pharmacy", {
         name: formData.name.trim(),
         owner_name: formData.owner_name.trim(),
         license_number: formData.license_number.trim(),
@@ -194,7 +180,6 @@ const PharmacyRegister = () => {
         is_24_hours: formData.is_24_hours,
         opening_time: formData.is_24_hours ? "12:00 AM" : formData.opening_time,
         closing_time: formData.is_24_hours ? "11:59 PM" : formData.closing_time,
-        status: "pending",
       });
 
       if (error) throw error;

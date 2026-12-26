@@ -157,7 +157,7 @@ export const NotificationProvider = ({ children }: NotificationProviderProps) =>
       const { data } = await supabase
         .from('nurses')
         .select('id, status, home_visit_radius')
-        .eq('user_id', user.id)
+        .eq('firebase_uid', user.id)
         .maybeSingle();
 
       if (data && data.status === 'approved') {

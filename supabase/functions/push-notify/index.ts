@@ -36,13 +36,13 @@ async function providerAccount(admin: any, table: BookingTable, booking: Record<
     const direct = text(booking.nurse_user_id);
     if (direct) return direct;
     if (!isUuid(booking.nurse_id)) return null;
-    return text((await admin.from("nurses").select("user_id").eq("id", booking.nurse_id).maybeSingle()).data?.user_id);
+    return text((await admin.from("nurses").select("firebase_uid").eq("id", booking.nurse_id).maybeSingle()).data?.firebase_uid);
   }
   if (table === "appointments" && isUuid(booking.doctor_id)) {
-    return text((await admin.from("doctors").select("user_id").eq("id", booking.doctor_id).maybeSingle()).data?.user_id);
+    return text((await admin.from("doctors").select("firebase_uid").eq("id", booking.doctor_id).maybeSingle()).data?.firebase_uid);
   }
   if (table === "medicine_orders" && isUuid(booking.store_id)) {
-    return text((await admin.from("medical_stores").select("user_id").eq("id", booking.store_id).maybeSingle()).data?.user_id);
+    return text((await admin.from("medical_stores").select("firebase_uid").eq("id", booking.store_id).maybeSingle()).data?.firebase_uid);
   }
   return null;
 }

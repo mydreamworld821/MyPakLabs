@@ -115,7 +115,7 @@ const Navbar = () => {
       const { data: doctorData } = await supabase
         .from("doctors")
         .select("status")
-        .eq("user_id", user.id)
+        .eq("firebase_uid", user.id)
         .eq("status", "approved")
         .maybeSingle();
       
@@ -125,7 +125,7 @@ const Navbar = () => {
       const { data: pharmacyData } = await supabase
         .from("medical_stores")
         .select("status")
-        .eq("user_id", user.id)
+        .eq("firebase_uid", user.id)
         .eq("status", "approved")
         .maybeSingle();
       

@@ -50,6 +50,13 @@
       "when": 1798132082238,
       "tag": "0006_harden_access_rules_and_counters",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798298838254,
+      "tag": "0007_provider_firebase_account",
+      "breakpoints": true
     }
   ]
 }

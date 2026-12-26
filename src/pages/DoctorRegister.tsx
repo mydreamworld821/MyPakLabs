@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
+import { submitRegistration, uploadRegistrationDocument, uploadRegistrationPicture } from "@/lib/providerRegistration";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { 
@@ -158,20 +159,7 @@ const DoctorRegister = () => {
     
     setUploadingField(field);
     try {
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${user.id}/${field}-${Date.now()}.${fileExt}`;
-      
-      const { error: uploadError } = await supabase.storage
-        .from(bucket)
-        .upload(fileName, file);
-
-      if (uploadError) throw uploadError;
-
-      const { data: urlData } = supabase.storage
-        .from(bucket)
-        .getPublicUrl(fileName);
-
-      handleInputChange(field, urlData.publicUrl);
+      handleInputChange(field, await uploadRegistrationPicture(bucket, user.id, field, file));
       toast.success("File uploaded successfully");
     } catch (error: any) {
       toast.error(error.message || "Failed to upload file");
@@ -185,17 +173,8 @@ const DoctorRegister = () => {
     
     setUploadingField(field);
     try {
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${user.id}/${field}-${Date.now()}.${fileExt}`;
-      
-      const { error: uploadError } = await supabase.storage
-        .from('doctor-documents')
-        .upload(fileName, file);
-
-      if (uploadError) throw uploadError;
-
-      // For private bucket, store the path (we'll use signed URLs for viewing)
-      handleInputChange(field, fileName);
+      // Private file: only its path is saved, staff open it from the admin panel.
+      handleInputChange(field, await uploadRegistrationDocument("doctor-documents", user.id, field, file));
       toast.success("Document uploaded successfully");
     } catch (error: any) {
       toast.error(error.message || "Failed to upload document");
@@ -272,8 +251,7 @@ const DoctorRegister = () => {
 
     setIsLoading(true);
     try {
-      const { data: doctorData, error } = await supabase.from("doctors").insert({
-        user_id: user.id,
+      const { error } = await submitRegistration("doctor", {
         full_name: formData.full_name.trim(),
         gender: formData.gender,
         date_of_birth: formData.date_of_birth,
@@ -311,26 +289,13 @@ const DoctorRegister = () => {
         languages_spoken: formData.languages_spoken,
         terms_accepted: formData.terms_accepted,
         privacy_accepted: formData.privacy_accepted,
-        status: "pending",
-      }).select("id").single();
+      }, selectedHospitals.filter(h => !h.is_custom).map(h => ({
+        hospital_id: h.hospital_id,
+        department: h.department || null,
+        is_current: h.is_current,
+      })));
 
       if (error) throw error;
-
-      // Save hospital associations (only for hospitals from database, not custom ones)
-      if (doctorData && selectedHospitals.length > 0) {
-        const hospitalAssociations = selectedHospitals
-          .filter(h => !h.is_custom)
-          .map(h => ({
-            doctor_id: doctorData.id,
-            hospital_id: h.hospital_id,
-            department: h.department || null,
-            is_current: h.is_current,
-          }));
-
-        if (hospitalAssociations.length > 0) {
-          await supabase.from("hospital_doctors").insert(hospitalAssociations);
-        }
-      }
 
       toast.success("Registration submitted successfully! We'll review your profile within 24-48 hours.");
       navigate("/");

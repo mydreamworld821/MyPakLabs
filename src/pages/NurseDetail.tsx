@@ -285,7 +285,7 @@ const NurseDetail = () => {
       const groupId = crypto.randomUUID();
       const { error } = await createNurseVisits(ordered.map((visit, index) => ({
         nurse_id: nurse.id,
-        nurse_user_id: (nurse as any).user_id ?? null,
+        nurse_user_id: (nurse as any).firebase_uid ?? (nurse as any).user_id ?? null,
         patient_id: user.id,
         patient_name: bookingForm.patient_name.trim(),
         patient_phone: bookingForm.patient_phone.trim(),

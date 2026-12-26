@@ -171,7 +171,7 @@ const AdminDoctors = () => {
         .upsert({ doctor_id: doctorId, admin_notes: adminNotes || null, updated_at: new Date().toISOString() });
       if (noteError) throw noteError;
       const account = doctors.find((doctor) => doctor.id === doctorId);
-      const access = await syncProviderAccount("doctor", doctorId, account?.user_id, newStatus === "approved");
+      const access = await syncProviderAccount("doctor", doctorId, (account as any)?.firebase_uid ?? account?.user_id, newStatus === "approved");
       if (access.error) throw access.error;
       toast.success(`Doctor ${newStatus}`);
       setIsViewDialogOpen(false);

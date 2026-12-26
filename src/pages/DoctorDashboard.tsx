@@ -235,7 +235,7 @@ const DoctorDashboard = () => {
         supabase
           .from("doctors")
           .select("*, specialization:doctor_specializations(name)")
-          .eq("user_id", user!.id)
+          .eq("firebase_uid", user!.id)
           .maybeSingle(),
         supabase
           .from("doctor_specializations")

@@ -102,7 +102,7 @@ const PharmacyDashboard = () => {
       const { data: storeData, error: storeError } = await supabase
         .from("medical_stores")
         .select("*")
-        .eq("user_id", user.id)
+        .eq("firebase_uid", user.id)
         .maybeSingle();
 
       if (storeError) {

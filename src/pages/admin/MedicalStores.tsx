@@ -142,7 +142,7 @@ const AdminMedicalStores = () => {
         .eq("id", selectedStore.id);
 
       if (error) throw error;
-      const access = await syncProviderAccount("pharmacy", selectedStore.id, selectedStore.user_id, status === "approved");
+      const access = await syncProviderAccount("pharmacy", selectedStore.id, (selectedStore as any).firebase_uid ?? selectedStore.user_id, status === "approved");
       if (access.error) throw access.error;
 
       toast.success(`Store ${status === "approved" ? "approved" : status === "rejected" ? "rejected" : "updated"} successfully`);

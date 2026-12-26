@@ -690,6 +690,7 @@ export type Database = {
           emergency_available: boolean | null
           experience_years: number | null
           featured_order: number | null
+          firebase_uid: string | null
           followup_fee: number | null
           full_name: string
           gender: string | null
@@ -744,6 +745,7 @@ export type Database = {
           emergency_available?: boolean | null
           experience_years?: number | null
           featured_order?: number | null
+          firebase_uid?: string | null
           followup_fee?: number | null
           full_name: string
           gender?: string | null
@@ -797,6 +799,7 @@ export type Database = {
           emergency_available?: boolean | null
           experience_years?: number | null
           featured_order?: number | null
+          firebase_uid?: string | null
           followup_fee?: number | null
           full_name?: string
           gender?: string | null
@@ -1802,6 +1805,7 @@ export type Database = {
           delivery_available: boolean | null
           email: string | null
           featured_order: number | null
+          firebase_uid: string | null
           full_address: string
           google_maps_url: string | null
           id: string
@@ -1836,6 +1840,7 @@ export type Database = {
           delivery_available?: boolean | null
           email?: string | null
           featured_order?: number | null
+          firebase_uid?: string | null
           full_address: string
           google_maps_url?: string | null
           id?: string
@@ -1869,6 +1874,7 @@ export type Database = {
           delivery_available?: boolean | null
           email?: string | null
           featured_order?: number | null
+          firebase_uid?: string | null
           full_address?: string
           google_maps_url?: string | null
           id?: string
@@ -2464,6 +2470,7 @@ export type Database = {
           experience_years: number | null
           featured_order: number | null
           fee_negotiable: boolean | null
+          firebase_uid: string | null
           full_name: string
           gender: string | null
           home_visit_radius: number | null
@@ -2518,6 +2525,7 @@ export type Database = {
           experience_years?: number | null
           featured_order?: number | null
           fee_negotiable?: boolean | null
+          firebase_uid?: string | null
           full_name: string
           gender?: string | null
           home_visit_radius?: number | null
@@ -2571,6 +2579,7 @@ export type Database = {
           experience_years?: number | null
           featured_order?: number | null
           fee_negotiable?: boolean | null
+          firebase_uid?: string | null
           full_name?: string
           gender?: string | null
           home_visit_radius?: number | null
@@ -3521,6 +3530,7 @@ export type Database = {
           experience_years: number | null
           featured_order: number | null
           fee_negotiable: boolean | null
+          firebase_uid: string | null
           full_name: string | null
           gender: string | null
           home_visit_radius: number | null
@@ -3553,6 +3563,7 @@ export type Database = {
           experience_years?: number | null
           featured_order?: number | null
           fee_negotiable?: boolean | null
+          firebase_uid?: string | null
           full_name?: string | null
           gender?: string | null
           home_visit_radius?: number | null
@@ -3584,6 +3595,7 @@ export type Database = {
           experience_years?: number | null
           featured_order?: number | null
           fee_negotiable?: boolean | null
+          firebase_uid?: string | null
           full_name?: string | null
           gender?: string | null
           home_visit_radius?: number | null

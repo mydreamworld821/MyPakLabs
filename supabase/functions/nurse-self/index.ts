@@ -56,9 +56,7 @@ Deno.serve(async (req) => {
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data: nurse } = isUuid(caller.uid)
-    ? await admin.from("nurses").select("*").eq("user_id", caller.uid).maybeSingle()
-    : { data: null };
+  const { data: nurse } = await admin.from("nurses").select("*").eq("firebase_uid", caller.uid).maybeSingle();
   if (!nurse) return json({ nurse: null });
 
   const input = parsed.data;

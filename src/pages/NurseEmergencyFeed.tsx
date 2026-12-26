@@ -184,7 +184,7 @@ export default function NurseEmergencyFeed() {
     const { data, error } = await supabase
       .from("nurses")
       .select("id, full_name, services_offered, home_visit_radius, city, per_visit_fee")
-      .eq("user_id", user?.id)
+      .eq("firebase_uid", user?.id)
       .eq("status", "approved")
       .maybeSingle();
 

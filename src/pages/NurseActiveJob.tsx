@@ -144,7 +144,7 @@ export default function NurseActiveJob() {
     const { data } = await supabase
       .from("nurses")
       .select("id")
-      .eq("user_id", user?.id)
+      .eq("firebase_uid", user?.id)
       .maybeSingle();
 
     if (data) {

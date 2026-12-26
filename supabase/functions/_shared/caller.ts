@@ -52,11 +52,12 @@ const ids = (rows: Array<Record<string, unknown>> | null | undefined, key: strin
   [...new Set((rows ?? []).map((row) => row[key]).filter(isUuid))];
 
 export async function providerIds(admin: Admin, uid: string) {
-  if (!isUuid(uid)) return { doctorIds: [] as string[], nurseIds: [] as string[], storeIds: [] as string[] };
+  if (!uid) return { doctorIds: [] as string[], nurseIds: [] as string[], storeIds: [] as string[] };
+  // Matched on the Firebase account, so providers who joined with a new Google account are found too.
   const [doctors, nurses, stores] = await Promise.all([
-    admin.from("doctors").select("id").eq("user_id", uid),
-    admin.from("nurses").select("id").eq("user_id", uid),
-    admin.from("medical_stores").select("id").eq("user_id", uid),
+    admin.from("doctors").select("id").eq("firebase_uid", uid),
+    admin.from("nurses").select("id").eq("firebase_uid", uid),
+    admin.from("medical_stores").select("id").eq("firebase_uid", uid),
   ]);
   return {
     doctorIds: ids(doctors.data, "id"),

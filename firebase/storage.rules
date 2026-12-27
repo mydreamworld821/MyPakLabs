@@ -95,6 +95,16 @@ service firebase.storage {
       allow delete: if isStaff() || isOwner(uid);
     }
     match /prescriptions/lab-bookings/{path=**} { allow read, write: if isStaff(); }
+    // A prescription attached to a home nurse visit: a picture or PDF of up to 2 MB.
+    // Only the patient, the nurse the visit was booked with and staff can open it.
+    match /nurse-visit-prescriptions/{patient}/{nurse}/{file} {
+      allow read: if isStaff() || isOwner(patient) || isOwner(nurse);
+      allow create: if isOwner(patient)
+        && request.resource.size <= 2 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*')
+            || request.resource.contentType == 'application/pdf');
+      allow delete: if isStaff() || isOwner(patient);
+    }
     // Prescriptions sent to pharmacies.
     match /medicine-prescriptions/{uid}/{path=**} {
       allow read: if isStaff() || isOwner(uid);

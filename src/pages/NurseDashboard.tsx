@@ -52,7 +52,10 @@ import {
   Wallet,
   CalendarPlus,
   CalendarOff,
-  Trash2
+  Trash2,
+  Camera,
+  FileText,
+  Navigation
 } from "lucide-react";
 import { useNurseWallet } from "@/hooks/useNurseWallet";
 import { NurseWalletCard } from "@/components/nurse/NurseWalletCard";
@@ -62,6 +65,9 @@ import { format } from "date-fns";
 import { useQueryClient } from "@tanstack/react-query";
 import { fdb, watchRows } from "@/lib/firestoreDb";
 import { nurseSelf } from "@/lib/nurseSelf";
+import { changeProviderPhoto, defaultProviderPhoto } from "@/lib/providerPhoto";
+import { fileUrl } from "@/lib/firebaseFiles";
+import { bookedServices, mapsLink } from "@/lib/visitDetails";
 import { dueReminders, googleCalendarUrl, visitDay, visitStart, pakistanToday, availableVisitTimes, SLOT_LENGTHS, slotLength, slotTimes, overlapsBooked, leaveList, leaveOn, leaveLabel, type Leave } from "@/lib/visits";
 import { playNotificationSound } from "@/utils/notificationSound";
 
@@ -97,7 +103,12 @@ interface Booking {
   patient_name: string;
   patient_phone: string;
   patient_address: string | null;
+  patient_lat?: number | null;
+  patient_lng?: number | null;
   service_needed: string;
+  services_needed?: string[] | null;
+  prescription_path?: string | null;
+  prescription_name?: string | null;
   preferred_date: string;
   preferred_time: string;
   notes: string | null;
@@ -246,6 +257,7 @@ const NurseDashboard = () => {
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [bookingNotes, setBookingNotes] = useState("");
   const [busyGroup, setBusyGroup] = useState<string | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const queryClient = useQueryClient();
   const knownRequests = useRef<Set<string> | null>(null);
   
@@ -274,6 +286,44 @@ const NurseDashboard = () => {
     fetchNurseProfile();
     fetchBookings();
   }, [user, navigate]);
+
+  // A nurse without a picture starts with the one from My Profile.
+  const nurseId = nurse?.id;
+  const hasPhoto = Boolean(nurse?.photo_url);
+  useEffect(() => {
+    if (!nurseId || hasPhoto) return;
+    let active = true;
+    defaultProviderPhoto("nurse").then((url) => {
+      if (active && url) setNurse((prev) => (prev && !prev.photo_url ? { ...prev, photo_url: url } : prev));
+    });
+    return () => { active = false; };
+  }, [nurseId, hasPhoto]);
+
+  const handlePhotoUpload = async (file: File) => {
+    if (!user || !nurse) return;
+    setUploadingPhoto(true);
+    try {
+      const url = await changeProviderPhoto("nurse", user.id, file);
+      setNurse((prev) => (prev ? { ...prev, photo_url: url } : prev));
+      queryClient.invalidateQueries({ queryKey: ['nurse-self'] });
+      toast.success("Photo updated successfully");
+    } catch (error: any) {
+      toast.error(error.message || "Failed to upload photo");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  // Opens the prescription the patient attached to a visit.
+  const openPrescription = async (booking: Booking) => {
+    if (!booking.prescription_path) return;
+    try {
+      window.open(await fileUrl(booking.prescription_path), "_blank", "noopener,noreferrer");
+    } catch (error) {
+      console.error("Opening the prescription failed:", error);
+      toast.error("The prescription could not be opened");
+    }
+  };
 
   // Emergency jobs the patient gave to this nurse, kept up to date live.
   useEffect(() => {
@@ -592,12 +642,36 @@ const NurseDashboard = () => {
           {/* Header */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
             <div className="flex items-center gap-4">
-              <div className="w-16 h-16 rounded-full bg-rose-100 flex items-center justify-center overflow-hidden">
-                {nurse.photo_url ? (
-                  <img src={nurse.photo_url} alt="" className="w-full h-full object-cover" />
-                ) : (
-                  <Heart className="w-8 h-8 text-rose-600" />
-                )}
+              <div className="relative">
+                <div className="w-16 h-16 rounded-full bg-rose-100 flex items-center justify-center overflow-hidden">
+                  {nurse.photo_url ? (
+                    <img src={nurse.photo_url} alt={nurse.full_name} className="w-full h-full object-cover" />
+                  ) : (
+                    <Heart className="w-8 h-8 text-rose-600" />
+                  )}
+                </div>
+                <label
+                  className="absolute -bottom-1 -right-1 w-7 h-7 bg-rose-600 rounded-full flex items-center justify-center cursor-pointer hover:bg-rose-700"
+                  title="Change profile picture"
+                >
+                  {uploadingPhoto ? (
+                    <Loader2 className="w-3 h-3 text-white animate-spin" />
+                  ) : (
+                    <Camera className="w-3 h-3 text-white" />
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    aria-label="Change profile picture"
+                    disabled={uploadingPhoto}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (file) handlePhotoUpload(file);
+                    }}
+                  />
+                </label>
               </div>
               <div>
                 <h1 className="text-lg font-bold">{nurse.full_name}</h1>
@@ -1083,6 +1157,18 @@ const NurseDashboard = () => {
                                       <MapPin className="w-3 h-3" /> {first.patient_address}
                                     </p>
                                   )}
+                                  <div className="flex flex-wrap gap-3 mt-1">
+                                    {mapsLink(first) && (
+                                      <a href={mapsLink(first)!} target="_blank" rel="noopener noreferrer" className="text-xs text-primary flex items-center gap-1 hover:underline">
+                                        <Navigation className="w-3 h-3" /> Open in Google Maps
+                                      </a>
+                                    )}
+                                    {first.prescription_path && (
+                                      <button type="button" onClick={() => openPrescription(first)} className="text-xs text-primary flex items-center gap-1 hover:underline">
+                                        <FileText className="w-3 h-3" /> Open prescription
+                                      </button>
+                                    )}
+                                  </div>
                                 </div>
                                 <div className="text-right">
                                   <p className="text-xs text-muted-foreground">
@@ -1187,9 +1273,13 @@ const NurseDashboard = () => {
                       {selectedBooking.patient_phone}
                     </a>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs text-muted-foreground">Service</span>
-                    <span className="text-sm">{selectedBooking.service_needed}</span>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-xs text-muted-foreground">{bookedServices(selectedBooking).length > 1 ? "Services" : "Service"}</span>
+                    <div className="flex flex-wrap justify-end gap-1 max-w-[220px]">
+                      {bookedServices(selectedBooking).map((service) => (
+                        <Badge key={service} variant="secondary" className="text-xs">{service}</Badge>
+                      ))}
+                    </div>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-muted-foreground">Date</span>
@@ -1221,6 +1311,20 @@ const NurseDashboard = () => {
                       <span className="text-xs text-muted-foreground">Address</span>
                       <span className="text-sm text-right max-w-[200px]">{selectedBooking.patient_address}</span>
                     </div>
+                  )}
+                  {mapsLink(selectedBooking) && (
+                    <Button asChild variant="outline" size="sm" className="w-full">
+                      <a href={mapsLink(selectedBooking)!} target="_blank" rel="noopener noreferrer">
+                        <Navigation className="w-4 h-4 mr-2" />
+                        {typeof selectedBooking.patient_lat === "number" ? "Open GPS location in Google Maps" : "Open address in Google Maps"}
+                      </a>
+                    </Button>
+                  )}
+                  {selectedBooking.prescription_path && (
+                    <Button variant="outline" size="sm" className="w-full" onClick={() => openPrescription(selectedBooking)}>
+                      <FileText className="w-4 h-4 mr-2" />
+                      Open prescription{selectedBooking.prescription_name ? ` (${selectedBooking.prescription_name})` : ""}
+                    </Button>
                   )}
                   {selectedBooking.notes && (
                     <div>

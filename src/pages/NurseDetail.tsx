@@ -51,6 +51,11 @@ import {
   Building2
 } from "lucide-react";
 import HospitalBadges from "@/components/HospitalBadges";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useGeolocation } from "@/hooks/useGeolocation";
+import { addressFor } from "@/lib/currentAddress";
+import { uploadFile } from "@/lib/firebaseFiles";
+import { MAX_VISIT_SERVICES, mapsLink, prescriptionPath, prescriptionProblem, serviceLabel } from "@/lib/visitDetails";
 
 interface Nurse {
   id: string;
@@ -111,11 +116,53 @@ const NurseDetail = () => {
     patient_name: "",
     patient_phone: "",
     patient_address: "",
-    service_needed: "",
+    services_needed: [] as string[],
     preferred_date: "",
     preferred_time: "",
     notes: "",
   });
+  // The GPS position the patient fetched for the visit, and the prescription they attached.
+  const [position, setPosition] = useState<{ lat: number; lng: number } | null>(null);
+  const [prescription, setPrescription] = useState<File | null>(null);
+  const [locating, setLocating] = useState(false);
+  const { getCurrentPosition } = useGeolocation();
+
+  const fetchLocation = async () => {
+    setLocating(true);
+    try {
+      const found = await getCurrentPosition();
+      if (!found) return;
+      const lat = Number(found.latitude.toFixed(6));
+      const lng = Number(found.longitude.toFixed(6));
+      setPosition({ lat, lng });
+      const address = await addressFor(lat, lng);
+      setBookingForm(prev => ({
+        ...prev,
+        patient_address: address || prev.patient_address || `GPS location ${lat}, ${lng}`,
+      }));
+      toast.success(address ? "Your address was added from Google Maps" : "Your GPS location was added");
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const toggleService = (service: string) =>
+    setBookingForm(prev => ({
+      ...prev,
+      services_needed: prev.services_needed.includes(service)
+        ? prev.services_needed.filter(item => item !== service)
+        : [...prev.services_needed, service].slice(0, MAX_VISIT_SERVICES),
+    }));
+
+  const choosePrescription = (file: File | undefined) => {
+    if (!file) return;
+    const problem = prescriptionProblem(file);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+    setPrescription(file);
+  };
 
   // Each visit has its own date and time; the offer is the price for one visit.
   const [visits, setVisits] = useState<Visit[]>([{ date: "", time: "" }]);
@@ -249,7 +296,7 @@ const NurseDetail = () => {
       return;
     }
 
-    if (!bookingForm.patient_name || !bookingForm.patient_phone || !bookingForm.service_needed) {
+    if (!bookingForm.patient_name || !bookingForm.patient_phone || bookingForm.services_needed.length === 0) {
       toast.error("Please fill all required fields");
       return;
     }
@@ -283,14 +330,29 @@ const NurseDetail = () => {
       const ordered = [...visits].sort(
         (a, b) => (visitStart(a.date, a.time)?.getTime() ?? 0) - (visitStart(b.date, b.time)?.getTime() ?? 0));
       const groupId = crypto.randomUUID();
+      const nurseAccount = (nurse as any).firebase_uid ?? (nurse as any).user_id ?? null;
+      let prescriptionFile: string | null = null;
+      if (prescription) {
+        try {
+          prescriptionFile = await uploadFile(prescriptionPath(user.id, nurseAccount, prescription.name), prescription);
+        } catch (uploadError) {
+          console.error("Prescription upload failed:", uploadError);
+          throw new Error("The prescription could not be uploaded. Choose a picture or PDF of up to 2 MB.");
+        }
+      }
       const { error } = await createNurseVisits(ordered.map((visit, index) => ({
         nurse_id: nurse.id,
         nurse_user_id: (nurse as any).firebase_uid ?? (nurse as any).user_id ?? null,
         patient_id: user.id,
         patient_name: bookingForm.patient_name.trim(),
         patient_phone: bookingForm.patient_phone.trim(),
-        patient_address: bookingForm.patient_address || null,
-        service_needed: bookingForm.service_needed,
+        patient_address: bookingForm.patient_address.trim() || null,
+        patient_lat: position?.lat ?? null,
+        patient_lng: position?.lng ?? null,
+        service_needed: serviceLabel(bookingForm.services_needed),
+        services_needed: bookingForm.services_needed,
+        prescription_path: prescriptionFile,
+        prescription_name: prescriptionFile ? prescription!.name.slice(0, 120) : null,
         preferred_date: visit.date,
         preferred_time: visit.time,
         duration_minutes: slotLength(nurse.slot_minutes),
@@ -318,7 +380,7 @@ const NurseDetail = () => {
         patientCity: userProfile?.city || undefined,
         nurseId: nurse.id,
         nurseName: nurse.full_name,
-        serviceNeeded: bookingForm.service_needed,
+        serviceNeeded: serviceLabel(bookingForm.services_needed),
         preferredDate: ordered.map((visit) => `${visitDay(visit.date)} ${visit.time}`).join("; "),
         preferredTime: ordered.length > 1 ? `${ordered.length} visits` : ordered[0].time,
         serviceFee: offerTotal(pricePerVisit, ordered.length),
@@ -350,11 +412,13 @@ const NurseDetail = () => {
         patient_name: userProfile?.full_name || "",
         patient_phone: userProfile?.phone || "",
         patient_address: "",
-        service_needed: "",
+        services_needed: [],
         preferred_date: "",
         preferred_time: "",
         notes: "",
       });
+      setPosition(null);
+      setPrescription(null);
     } catch (error: any) {
       toast.error(error.message || "Failed to submit booking");
     } finally {
@@ -870,31 +934,74 @@ const NurseDetail = () => {
                           />
                         </div>
                         <div>
-                          <Label className="text-xs">Address</Label>
+                          <Label className="text-xs" htmlFor="visit-address">Address</Label>
                           <Input
+                            id="visit-address"
                             value={bookingForm.patient_address}
                             onChange={(e) => setBookingForm(prev => ({ ...prev, patient_address: e.target.value }))}
                             placeholder="Your home address for visit"
+                            maxLength={300}
                             className="text-xs h-8"
                           />
+                          <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                            <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={fetchLocation} disabled={locating}>
+                              {locating ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <MapPin className="w-3 h-3 mr-1" />}
+                              {position ? "Update my GPS location" : "Use my current GPS location"}
+                            </Button>
+                            {position && (
+                              <>
+                                <a
+                                  href={mapsLink({ patient_lat: position.lat, patient_lng: position.lng })!}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-xs text-primary hover:underline"
+                                >
+                                  View on Google Maps
+                                </a>
+                                <button type="button" className="text-xs text-muted-foreground hover:underline" onClick={() => setPosition(null)}>
+                                  Remove
+                                </button>
+                              </>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-muted-foreground mt-1">
+                            {position ? "Location saved. The nurse can open it in Google Maps for directions." : "Add your GPS location so the nurse can find your home easily."}
+                          </p>
                         </div>
                         <div>
-                          <Label className="text-xs">Service Needed *</Label>
-                          <Select 
-                            value={bookingForm.service_needed} 
-                            onValueChange={(v) => setBookingForm(prev => ({ ...prev, service_needed: v }))}
-                          >
-                            <SelectTrigger className="text-xs h-8">
-                              <SelectValue placeholder="Select service" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {nurse.services_offered?.map((service) => (
-                                <SelectItem key={service} value={service} className="text-xs">
-                                  {service}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                          <Label className="text-xs">Service Needed * <span className="text-muted-foreground">(choose one or more)</span></Label>
+                          <div className="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto rounded-md border p-2">
+                            {nurse.services_offered?.map((service) => (
+                              <label key={service} className="flex items-center gap-2 text-xs cursor-pointer">
+                                <Checkbox
+                                  checked={bookingForm.services_needed.includes(service)}
+                                  onCheckedChange={() => toggleService(service)}
+                                />
+                                {service}
+                              </label>
+                            ))}
+                          </div>
+                          {bookingForm.services_needed.length > 0 && (
+                            <p className="text-[11px] text-muted-foreground mt-1">
+                              {bookingForm.services_needed.length} selected: {serviceLabel(bookingForm.services_needed)}
+                            </p>
+                          )}
+                        </div>
+                        <div>
+                          <Label className="text-xs" htmlFor="visit-prescription">Prescription <span className="text-muted-foreground">(optional, picture or PDF, up to 2 MB)</span></Label>
+                          <Input
+                            id="visit-prescription"
+                            type="file"
+                            accept="image/*,application/pdf"
+                            className="text-xs h-8"
+                            onChange={(e) => { choosePrescription(e.target.files?.[0]); e.target.value = ""; }}
+                          />
+                          {prescription && (
+                            <p className="text-[11px] text-muted-foreground mt-1 flex items-center gap-2">
+                              Attached: {prescription.name}
+                              <button type="button" className="hover:underline" onClick={() => setPrescription(null)}>Remove</button>
+                            </p>
+                          )}
                         </div>
                         <div>
                           <Label className="text-xs" htmlFor="visit-offer">Your offer for one visit (PKR) *</Label>

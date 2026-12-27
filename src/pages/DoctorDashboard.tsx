@@ -20,6 +20,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
+import { changeProviderPhoto, defaultProviderPhoto } from "@/lib/providerPhoto";
 import {
   Loader2,
   User,
@@ -308,32 +309,25 @@ const DoctorDashboard = () => {
     }));
   };
 
+  // A doctor without a picture starts with the one from My Profile.
+  const doctorId = profile?.id;
+  const hasPhoto = Boolean(profile?.photo_url);
+  useEffect(() => {
+    if (!doctorId || hasPhoto) return;
+    let active = true;
+    defaultProviderPhoto("doctor").then((url) => {
+      if (active && url) setProfile((prev) => (prev && !prev.photo_url ? { ...prev, photo_url: url } : prev));
+    });
+    return () => { active = false; };
+  }, [doctorId, hasPhoto]);
+
   const handlePhotoUpload = async (file: File) => {
     if (!user || !profile) return;
 
     setUploadingPhoto(true);
     try {
-      const fileExt = file.name.split(".").pop();
-      const fileName = `${user.id}/photo-${Date.now()}.${fileExt}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from("doctor-photos")
-        .upload(fileName, file);
-
-      if (uploadError) throw uploadError;
-
-      const { data: urlData } = supabase.storage
-        .from("doctor-photos")
-        .getPublicUrl(fileName);
-
-      const { error: updateError } = await supabase
-        .from("doctors")
-        .update({ photo_url: urlData.publicUrl })
-        .eq("id", profile.id);
-
-      if (updateError) throw updateError;
-
-      setProfile((prev) => (prev ? { ...prev, photo_url: urlData.publicUrl } : null));
+      const url = await changeProviderPhoto("doctor", user.id, file);
+      setProfile((prev) => (prev ? { ...prev, photo_url: url } : null));
       toast.success("Photo updated successfully");
     } catch (error: any) {
       toast.error(error.message || "Failed to upload photo");

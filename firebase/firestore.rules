@@ -34,6 +34,24 @@ service cloud.firestore {
         || (before == 'pending' && next in ['confirmed', 'cancelled'])
         || (before == 'confirmed' && next in ['completed', 'cancelled']);
     }
+    // What a patient adds to a home nurse visit: one or more services, an optional GPS position
+    // and an optional prescription kept in the patient's own folder.
+    function visitDetailsOk() {
+      return incoming().service_needed is string && incoming().service_needed.size() > 0
+          && incoming().service_needed.size() <= 2000
+        && (isEmpty('services_needed') || (incoming().services_needed is list
+             && incoming().services_needed.size() >= 1 && incoming().services_needed.size() <= 20))
+        && (isEmpty('patient_address') || (incoming().patient_address is string
+             && incoming().patient_address.size() <= 300))
+        && ((isEmpty('patient_lat') && isEmpty('patient_lng')) || (incoming().patient_lat is number
+             && incoming().patient_lat >= -90 && incoming().patient_lat <= 90
+             && incoming().patient_lng is number
+             && incoming().patient_lng >= -180 && incoming().patient_lng <= 180))
+        && (isEmpty('prescription_path') || (incoming().prescription_path is string
+             && incoming().prescription_path.matches('nurse-visit-prescriptions/' + uid() + '/[^/]+/[^/]+')))
+        && (isEmpty('prescription_name') || (incoming().prescription_name is string
+             && incoming().prescription_name.size() <= 120));
+    }
     function after(table, id) { return getAfter(/databases/$(database)/documents/$(table)/$(id)).data; }
     // An approved nurse: staff save nurse_accounts/{account ID} when they approve a nurse.
     function approvedNurse() {
@@ -132,6 +150,7 @@ service cloud.firestore {
         && incoming().status == 'pending' && isEmpty('nurse_notes')
         && isEmpty('confirmed_at') && isEmpty('completed_at')
         && incoming().patient_name is string && incoming().patient_phone is string
+        && visitDetailsOk()
         && (isEmpty('offered_price') || (incoming().offered_price is number
              && incoming().offered_price > 0 && incoming().offered_price <= 1000000))
         && after('nurse_booking_slots',
@@ -141,7 +160,8 @@ service cloud.firestore {
       allow update: if staff()
         || (isBookingNurse(resource.data) && !changed().hasAny(['id', 'patient_id', 'nurse_id', 'nurse_user_id',
               'offered_price', 'offer_total', 'group_id', 'total_visits', 'visit_number',
-              'preferred_date', 'preferred_time', 'duration_minutes'])
+              'preferred_date', 'preferred_time', 'duration_minutes', 'patient_address', 'patient_lat',
+              'patient_lng', 'service_needed', 'services_needed', 'prescription_path', 'prescription_name'])
             && nurseStep(resource.data.status, incoming().status))
         || (signedIn() && resource.data.patient_id == uid()
             && changed().hasOnly(['status', 'cancelled_at', 'updated_at'])

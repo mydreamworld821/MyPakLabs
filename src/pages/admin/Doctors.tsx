@@ -31,12 +31,14 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { adminDb } from "@/lib/adminDb";
+import LiveSwitch from "@/components/admin/LiveSwitch";
 import { toast } from "sonner";
 import { Eye, Check, X, Loader2, UserRound, Star, ExternalLink, FileText, Ban, UserCheck } from "lucide-react";
 import { format } from "date-fns";
 
 interface Doctor {
   id: string;
+  is_active?: boolean | null;
   user_id?: string | null;
   full_name: string;
   gender: string | null;
@@ -153,6 +155,16 @@ const AdminDoctors = () => {
       loadDocumentUrls(doctor),
     ]);
     setAdminNotes(note?.admin_notes || "");
+  };
+
+  const handleToggleLive = async (doctor: Doctor, live: boolean) => {
+    const { error } = await adminDb.from("doctors").update({ is_active: live }).eq("id", doctor.id);
+    if (error) {
+      toast.error(error.message || "Could not change the doctor's visibility");
+      return;
+    }
+    setDoctors((list) => list.map((item) => (item.id === doctor.id ? { ...item, is_active: live } : item)));
+    toast.success(live ? "Doctor is live and visible to patients" : "Doctor is offline and hidden from patients");
   };
 
   const handleStatusUpdate = async (doctorId: string, newStatus: string) => {
@@ -294,6 +306,7 @@ const AdminDoctors = () => {
                     <TableHead className="text-xs">PMC Number</TableHead>
                     <TableHead className="text-xs">City</TableHead>
                     <TableHead className="text-xs">Status</TableHead>
+                    <TableHead className="text-xs">Visibility</TableHead>
                     <TableHead className="text-xs">Featured</TableHead>
                     <TableHead className="text-xs text-right">Actions</TableHead>
                   </TableRow>
@@ -326,6 +339,13 @@ const AdminDoctors = () => {
                       <TableCell className="text-xs">{doctor.pmc_number}</TableCell>
                       <TableCell className="text-xs">{doctor.city || "-"}</TableCell>
                       <TableCell>{getStatusBadge(doctor.status)}</TableCell>
+                      <TableCell>
+                        <LiveSwitch
+                          live={doctor.is_active !== false}
+                          name={doctor.full_name}
+                          onChange={(live) => handleToggleLive(doctor, live)}
+                        />
+                      </TableCell>
                       <TableCell>
                         <Button
                           variant="ghost"

@@ -145,7 +145,7 @@ const FindDoctors = () => {
       let query = supabase
         .from("doctors")
         .select("*, specialization:doctor_specializations(name)")
-        .eq("status", "approved")
+        .eq("status", "approved").eq("is_active", true)
         .order("is_featured", { ascending: false })
         .order("rating", { ascending: false });
 

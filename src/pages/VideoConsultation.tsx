@@ -62,7 +62,7 @@ const VideoConsultation = () => {
               .from("doctors")
               .select("*", { count: "exact", head: true })
               .eq("specialization_id", spec.id)
-              .eq("status", "approved")
+              .eq("status", "approved").eq("is_active", true)
               .eq("video_consultation", true);
 
             return {

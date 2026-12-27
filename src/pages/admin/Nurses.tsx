@@ -29,6 +29,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { adminDb } from "@/lib/adminDb";
+import LiveSwitch from "@/components/admin/LiveSwitch";
 import { toast } from "sonner";
 import { 
   Search, 
@@ -48,6 +49,7 @@ import { useAuth } from "@/contexts/AuthContext";
 
 interface Nurse {
   id: string;
+  is_active?: boolean | null;
   full_name: string;
   photo_url: string | null;
   qualification: string;
@@ -127,7 +129,8 @@ const AdminNurses = () => {
 
       if (error) throw error;
       const access = await syncNurseAccount(
-        selectedNurse.id, (selectedNurse as any).firebase_uid ?? (selectedNurse as any).user_id, status === "approved");
+        selectedNurse.id, (selectedNurse as any).firebase_uid ?? (selectedNurse as any).user_id,
+        status === "approved" && selectedNurse.is_active !== false);
       if (access.error) toast.error(access.error.message);
 
       toast.success(`Nurse ${status === "approved" ? "approved" : status === "rejected" ? "rejected" : "updated"} successfully`);
@@ -138,6 +141,20 @@ const AdminNurses = () => {
     } finally {
       setUpdating(false);
     }
+  };
+
+  const handleToggleLive = async (nurse: Nurse, live: boolean) => {
+    const { error } = await adminDb.from("nurses").update({ is_active: live }).eq("id", nurse.id);
+    if (error) {
+      toast.error(error.message || "Could not change the nurse's visibility");
+      return;
+    }
+    setNurses((list) => list.map((item) => (item.id === nurse.id ? { ...item, is_active: live } : item)));
+    // An offline nurse also stops receiving emergency requests.
+    const access = await syncNurseAccount(
+      nurse.id, (nurse as any).firebase_uid ?? (nurse as any).user_id, live && nurse.status === "approved");
+    if (access.error && nurse.status === "approved") toast.error(access.error.message);
+    toast.success(live ? "Nurse is live and visible to patients" : "Nurse is offline and hidden from patients");
   };
 
   const handleToggleFeatured = async (nurse: Nurse) => {
@@ -268,6 +285,7 @@ const AdminNurses = () => {
                     <TableHead className="text-xs">City</TableHead>
                     <TableHead className="text-xs">Fee</TableHead>
                     <TableHead className="text-xs">Status</TableHead>
+                    <TableHead className="text-xs">Visibility</TableHead>
                     <TableHead className="text-xs">Featured</TableHead>
                     <TableHead className="text-xs">Actions</TableHead>
                   </TableRow>
@@ -294,6 +312,13 @@ const AdminNurses = () => {
                       <TableCell className="text-xs">{nurse.city}</TableCell>
                       <TableCell className="text-xs">PKR {nurse.per_visit_fee?.toLocaleString()}</TableCell>
                       <TableCell>{getStatusBadge(nurse.status)}</TableCell>
+                      <TableCell>
+                        <LiveSwitch
+                          live={nurse.is_active !== false}
+                          name={nurse.full_name}
+                          onChange={(live) => handleToggleLive(nurse, live)}
+                        />
+                      </TableCell>
                       <TableCell>
                         <Button
                           variant={nurse.is_featured ? "default" : "outline"}

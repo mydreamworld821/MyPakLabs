@@ -57,6 +57,13 @@
       "when": 1798298838254,
       "tag": "0007_provider_firebase_account",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798383095293,
+      "tag": "0008_provider_live_switch",
+      "breakpoints": true
     }
   ]
 }

@@ -118,10 +118,10 @@ export const createNurseVisits = async (inputs: Row[]): Promise<{ data: Row[] | 
     if (rows.some(row => row.nurse_id !== rows[0].nurse_id)) throw new Error("Choose one nurse for this request.");
     // Never trust the profile that was loaded when the booking window first opened.
     const { data: nurse, error } = await supabase.from("public_nurses")
-      .select("id, user_id, firebase_uid, status, available_days, available_shifts, slot_minutes, leave_days")
+      .select("id, user_id, firebase_uid, status, is_active, available_days, available_shifts, slot_minutes, leave_days")
       .eq("id", rows[0].nurse_id).maybeSingle();
     if (error || !nurse) throw new Error("Availability could not be checked. Please try again.");
-    if (nurse.status !== "approved") throw new Error("This nurse is not accepting bookings.");
+    if (nurse.status !== "approved" || nurse.is_active === false) throw new Error("This nurse is not accepting bookings.");
     for (const row of rows) {
       const leave = leaveOn(nurse.leave_days, row.preferred_date);
       if (leave) throw new Error(`The nurse is on leave on ${row.preferred_date}${leave.reason ? ` — ${leave.reason}` : ""}. Choose another date.`);

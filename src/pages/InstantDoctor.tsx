@@ -125,7 +125,7 @@ const InstantDoctor = () => {
             .from("doctors")
             .select("*", { count: "exact", head: true })
             .eq("specialization_id", spec.id)
-            .eq("status", "approved")
+            .eq("status", "approved").eq("is_active", true)
             .eq("video_consultation", true);
           return { ...spec, doctor_count: count || 0 };
         })
@@ -147,7 +147,7 @@ const InstantDoctor = () => {
           consultation_fee,
           specialization:specialization_id (name)
         `)
-        .eq("status", "approved")
+        .eq("status", "approved").eq("is_active", true)
         .eq("video_consultation", true)
         .order("rating", { ascending: false })
         .limit(12);

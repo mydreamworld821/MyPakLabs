@@ -238,7 +238,8 @@ const NurseDetail = () => {
         .single();
 
       if (error) throw error;
-      setNurse(data as unknown as Nurse);
+      // A nurse the admin switched offline has no public profile.
+      setNurse((data as any)?.is_active === false ? null : (data as unknown as Nurse));
     } catch (error) {
       console.error("Error fetching nurse:", error);
     } finally {

@@ -174,7 +174,7 @@ const DoctorDetail = () => {
         .from("doctors")
         .select("*, specialization:doctor_specializations(name, slug)")
         .eq("id", id)
-        .eq("status", "approved")
+        .eq("status", "approved").eq("is_active", true)
         .maybeSingle();
 
       if (error) throw error;

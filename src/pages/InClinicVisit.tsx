@@ -62,7 +62,7 @@ const InClinicVisit = () => {
               .from("doctors")
               .select("*", { count: "exact", head: true })
               .eq("specialization_id", spec.id)
-              .eq("status", "approved");
+              .eq("status", "approved").eq("is_active", true);
 
             return {
               ...spec,

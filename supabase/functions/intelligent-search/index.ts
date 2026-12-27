@@ -219,7 +219,7 @@ serve(async (req) => {
         let doctorQuery = supabase
           .from("doctors")
           .select("id, full_name, qualification, city, specialization_id")
-          .eq("status", "approved")
+          .eq("status", "approved").eq("is_active", true)
           .or(`full_name.ilike.%${keyword}%,qualification.ilike.%${keyword}%,bio.ilike.%${keyword}%`)
           .limit(10);
         
@@ -369,7 +369,7 @@ serve(async (req) => {
         let nurseQuery = supabase
           .from("nurses")
           .select("id, full_name, qualification, city, services_offered")
-          .eq("status", "approved")
+          .eq("status", "approved").eq("is_active", true)
           .or(`full_name.ilike.%${keyword}%,qualification.ilike.%${keyword}%`)
           .limit(10);
         

@@ -25,6 +25,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { adminDb } from "@/lib/adminDb";
 import { toast } from "sonner";
+import LiveSwitch from "@/components/admin/LiveSwitch";
 import { Plus, Pencil, Trash2, Search, Building2, Loader2, MapPin } from "lucide-react";
 import LabsCsvUpload from "@/components/admin/LabsCsvUpload";
 import LabTestsCsvUpload from "@/components/admin/LabTestsCsvUpload";
@@ -97,6 +98,16 @@ const AdminLabs = () => {
   useEffect(() => {
     fetchLabs();
   }, []);
+
+  const handleToggleLive = async (labId: string, live: boolean) => {
+    const { error } = await adminDb.from("labs").update({ is_active: live }).eq("id", labId);
+    if (error) {
+      toast.error(error.message || "Could not change the lab's visibility");
+      return;
+    }
+    toast.success(live ? "Lab is live and visible to patients" : "Lab is offline and hidden from patients");
+    await fetchLabs();
+  };
 
   const fetchLabs = async () => {
     try {
@@ -629,7 +640,7 @@ const AdminLabs = () => {
                       <TableHead>Tests</TableHead>
                       <TableHead>Discount</TableHead>
                       <TableHead>Cities</TableHead>
-                      <TableHead>Status</TableHead>
+                      <TableHead>Visibility</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -676,9 +687,11 @@ const AdminLabs = () => {
                           </div>
                         </TableCell>
                         <TableCell>
-                          <Badge variant={lab.is_active ? "default" : "secondary"}>
-                            {lab.is_active ? "Active" : "Inactive"}
-                          </Badge>
+                          <LiveSwitch
+                            live={lab.is_active !== false}
+                            name={lab.name}
+                            onChange={(live) => handleToggleLive(lab.id, live)}
+                          />
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-2">

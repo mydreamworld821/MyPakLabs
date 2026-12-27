@@ -21,6 +21,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { adminDb } from "@/lib/adminDb";
+import LiveSwitch from "@/components/admin/LiveSwitch";
 import { toast } from "sonner";
 import { 
   Search, 
@@ -170,16 +171,16 @@ const AdminMedicalStores = () => {
     }
   };
 
-  const handleToggleActive = async (store: MedicalStore) => {
+  const handleToggleActive = async (store: MedicalStore, live: boolean) => {
     try {
       const { error } = await adminDb
         .from("medical_stores")
-        .update({ is_active: !store.is_active })
+        .update({ is_active: live })
         .eq("id", store.id);
 
       if (error) throw error;
-      toast.success(store.is_active ? "Store disabled" : "Store enabled");
-      fetchStores();
+      toast.success(live ? "Pharmacy is live and visible to customers" : "Pharmacy is offline and hidden from customers");
+      await fetchStores();
     } catch (error: any) {
       toast.error(error.message || "Failed to update store status");
     }
@@ -279,6 +280,7 @@ const AdminMedicalStores = () => {
                     <TableHead className="text-xs">License</TableHead>
                     <TableHead className="text-xs">Delivery</TableHead>
                     <TableHead className="text-xs">Status</TableHead>
+                    <TableHead className="text-xs">Visibility</TableHead>
                     <TableHead className="text-xs">Featured</TableHead>
                     <TableHead className="text-xs">Actions</TableHead>
                   </TableRow>
@@ -320,6 +322,13 @@ const AdminMedicalStores = () => {
                       </TableCell>
                       <TableCell>{getStatusBadge(store.status)}</TableCell>
                       <TableCell>
+                        <LiveSwitch
+                          live={store.is_active !== false}
+                          name={store.name}
+                          onChange={(live) => handleToggleActive(store, live)}
+                        />
+                      </TableCell>
+                      <TableCell>
                         <Button
                           variant={store.is_featured ? "default" : "outline"}
                           size="sm"
@@ -339,14 +348,6 @@ const AdminMedicalStores = () => {
                           >
                             <Eye className="w-3 h-3 mr-1" />
                             Review
-                          </Button>
-                          <Button
-                            variant={store.is_active ? "destructive" : "default"}
-                            size="sm"
-                            className="h-7 text-xs"
-                            onClick={() => handleToggleActive(store)}
-                          >
-                            {store.is_active ? "Disable" : "Enable"}
                           </Button>
                         </div>
                       </TableCell>

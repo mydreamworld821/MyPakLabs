@@ -165,7 +165,7 @@ const SpecialistInCity = () => {
           video_consultation, specialization_id, availability,
           doctor_specializations (name, slug)
         `)
-        .eq("status", "approved")
+        .eq("status", "approved").eq("is_active", true)
         .ilike("city", formattedCity)
         .order("is_featured", { ascending: false })
         .order("rating", { ascending: false });

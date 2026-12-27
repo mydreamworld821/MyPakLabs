@@ -696,6 +696,7 @@ export type Database = {
           gender: string | null
           hospital_name: string | null
           id: string
+          is_active: boolean
           is_featured: boolean | null
           languages_spoken: string[] | null
           online_consultation_fee: number | null
@@ -751,6 +752,7 @@ export type Database = {
           gender?: string | null
           hospital_name?: string | null
           id?: string
+          is_active?: boolean
           is_featured?: boolean | null
           languages_spoken?: string[] | null
           online_consultation_fee?: number | null
@@ -805,6 +807,7 @@ export type Database = {
           gender?: string | null
           hospital_name?: string | null
           id?: string
+          is_active?: boolean
           is_featured?: boolean | null
           languages_spoken?: string[] | null
           online_consultation_fee?: number | null
@@ -2476,6 +2479,7 @@ export type Database = {
           home_visit_radius: number | null
           id: string
           institute_name: string | null
+          is_active: boolean
           is_featured: boolean | null
           languages_spoken: string[] | null
           leave_days: NonNullable<Json>
@@ -2531,6 +2535,7 @@ export type Database = {
           home_visit_radius?: number | null
           id?: string
           institute_name?: string | null
+          is_active?: boolean
           is_featured?: boolean | null
           languages_spoken?: string[] | null
           leave_days?: NonNullable<Json>
@@ -2585,6 +2590,7 @@ export type Database = {
           home_visit_radius?: number | null
           id?: string
           institute_name?: string | null
+          is_active?: boolean
           is_featured?: boolean | null
           languages_spoken?: string[] | null
           leave_days?: NonNullable<Json>
@@ -3536,6 +3542,7 @@ export type Database = {
           home_visit_radius: number | null
           id: string | null
           institute_name: string | null
+          is_active: boolean | null
           is_featured: boolean | null
           languages_spoken: string[] | null
           leave_days: Json | null
@@ -3569,6 +3576,7 @@ export type Database = {
           home_visit_radius?: number | null
           id?: string | null
           institute_name?: string | null
+          is_active?: boolean | null
           is_featured?: boolean | null
           languages_spoken?: string[] | null
           leave_days?: Json | null
@@ -3601,6 +3609,7 @@ export type Database = {
           home_visit_radius?: number | null
           id?: string | null
           institute_name?: string | null
+          is_active?: boolean | null
           is_featured?: boolean | null
           languages_spoken?: string[] | null
           leave_days?: Json | null

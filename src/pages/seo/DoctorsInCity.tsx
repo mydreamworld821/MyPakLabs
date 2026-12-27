@@ -41,7 +41,7 @@ const DoctorsInCity = () => {
       const { data, error } = await supabase
         .from("doctors")
         .select(`*, specialization:doctor_specializations(name)`)
-        .eq("status", "approved")
+        .eq("status", "approved").eq("is_active", true)
         .ilike("city", formattedCity)
         .order("is_featured", { ascending: false })
         .limit(12);

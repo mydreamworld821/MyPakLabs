@@ -48,7 +48,7 @@ const FeaturedNurses = ({ className }: FeaturedNursesProps) => {
             available_shifts,
             emergency_available
           `)
-          .eq("status", "approved")
+          .eq("status", "approved").eq("is_active", true)
           .eq("is_featured", true)
           .order("featured_order", { ascending: true })
           .limit(12);
@@ -70,7 +70,7 @@ const FeaturedNurses = ({ className }: FeaturedNursesProps) => {
               available_shifts,
               emergency_available
             `)
-            .eq("status", "approved")
+            .eq("status", "approved").eq("is_active", true)
             .order("rating", { ascending: false })
             .limit(12);
           

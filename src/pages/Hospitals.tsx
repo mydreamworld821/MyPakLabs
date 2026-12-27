@@ -86,7 +86,7 @@ const Hospitals = () => {
       const { data: doctorsData, error: doctorsError } = await supabase
         .from("doctors")
         .select("city")
-        .eq("status", "approved");
+        .eq("status", "approved").eq("is_active", true);
 
       if (doctorsError) throw doctorsError;
 

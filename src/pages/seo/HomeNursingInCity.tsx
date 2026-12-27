@@ -44,7 +44,7 @@ const HomeNursingInCity = () => {
       const { data, error } = await supabase
         .from("public_nurses" as any)
         .select("*")
-        .eq("status", "approved")
+        .eq("status", "approved").eq("is_active", true)
         .ilike("city", formattedCity)
         .order("is_featured", { ascending: false })
         .limit(12);

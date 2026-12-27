@@ -97,7 +97,7 @@ const FindNurses = () => {
       let query = supabase
         .from("public_nurses" as any)
         .select("*")
-        .eq("status", "approved")
+        .eq("status", "approved").eq("is_active", true)
         .order("is_featured", { ascending: false })
         .order("rating", { ascending: false });
 

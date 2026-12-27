@@ -6,7 +6,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { authenticate, isUuid } from "../_shared/caller.ts";
 import { firebaseRecord, offeredPrice } from "../_shared/firebase.ts";
-import { checkQuery, checkRpc, type Call } from "./policy.ts";
+import { checkQuery, checkRpc, scopedCalls, type Call } from "./policy.ts";
 
 const Body = z.union([
   z.object({
@@ -78,7 +78,8 @@ Deno.serve(async (req) => {
   try {
     // deno-lint-ignore no-explicit-any
     let query: any = admin.from(table);
-    for (const [method, args] of calls) query = query[method](...args);
+    // A moderator only ever gets public records: the filter is added here, not taken from the request.
+    for (const [method, args] of scopedCalls(caller, table, calls as Call[])) query = query[method](...args);
     return pack(await query);
   } catch (error) {
     console.error("admin-data query failed:", error);

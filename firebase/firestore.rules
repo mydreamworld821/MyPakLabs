@@ -28,6 +28,12 @@ service cloud.firestore {
     function slotKey(providerId, day, time) {
       return (providerId + '_' + day + '_' + time).replace('/', '-');
     }
+    // A nurse answers a new request, then finishes or cancels it; a cancelled or finished visit stays closed.
+    function nurseStep(before, next) {
+      return next == before
+        || (before == 'pending' && next in ['confirmed', 'cancelled'])
+        || (before == 'confirmed' && next in ['completed', 'cancelled']);
+    }
     function after(table, id) { return getAfter(/databases/$(database)/documents/$(table)/$(id)).data; }
 
     // ---------- Profiles: each person reads and edits only their own ----------
@@ -118,7 +124,8 @@ service cloud.firestore {
       allow update: if staff()
         || (isBookingNurse(resource.data) && !changed().hasAny(['id', 'patient_id', 'nurse_id', 'nurse_user_id',
               'offered_price', 'offer_total', 'group_id', 'total_visits', 'visit_number',
-              'preferred_date', 'preferred_time', 'duration_minutes']))
+              'preferred_date', 'preferred_time', 'duration_minutes'])
+            && nurseStep(resource.data.status, incoming().status))
         || (signedIn() && resource.data.patient_id == uid()
             && changed().hasOnly(['status', 'cancelled_at', 'updated_at'])
             && incoming().status == 'cancelled' && resource.data.status in ['pending', 'confirmed']);

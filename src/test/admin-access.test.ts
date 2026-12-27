@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkQuery, checkRpc, type Call } from "../../supabase/functions/admin-data/policy";
+import { checkQuery, checkRpc, scopedCalls, type Call } from "../../supabase/functions/admin-data/policy";
 import { remoteTable } from "@/lib/adminDb";
 import { parseEmbeds } from "@/lib/firestoreDb";
 
@@ -23,12 +23,33 @@ describe("staff data gateway", () => {
     expect(checkQuery(admin, "labs", [["update", [{ name: "x" }]]])).toBe("Refusing to change every record.");
   });
   it("keeps moderators to looking up directories", () => {
-    expect(checkQuery(moderator, "doctors", read)).toBeNull();
+    expect(checkQuery(moderator, "doctors", [["select", ["id, full_name"]]])).toBeNull();
     expect(checkQuery(moderator, "wallets", read)).not.toBeNull();
     expect(checkQuery(moderator, "labs", [["update", [{ name: "x" }]], ["eq", ["id", "1"]]])).toBe("Only an admin can change this.");
-    expect(checkQuery(moderator, "labs", [["select", ["*, wallets(*)"]]])).not.toBeNull();
+    expect(checkQuery(moderator, "labs", [["select", ["name, wallets(*)"]]])).not.toBeNull();
     expect(checkRpc(moderator, "add_nurse_earnings")).toBeNull();
     expect(checkRpc(moderator, "add_wallet_credits")).not.toBeNull();
+  });
+  it("shows moderators only public records and the details their screens need", () => {
+    const doctorLookup: Call[] = [
+      ["select", ["id, full_name, phone, doctor_specializations:specialization_id ( name )"]],
+      ["in", ["id", ["1"]]],
+    ];
+    expect(checkQuery(moderator, "doctors", doctorLookup)).toBeNull();
+    // Applicants awaiting review and switched-off tests are filtered out by the server itself.
+    expect(scopedCalls(moderator, "doctors", doctorLookup)[1]).toEqual(["eq", ["status", "approved"]]);
+    expect(scopedCalls(moderator, "tests", [["select", ["id, name"]]])).toContainEqual(["eq", ["is_active", true]]);
+    expect(checkQuery(moderator, "tests", [["select", ["id, name, category, sample_type"]], ["eq", ["is_active", true]], ["order", ["name"]]])).toBeNull();
+    expect(scopedCalls(admin, "doctors", doctorLookup)).toEqual(doctorLookup);
+    // Private details and ways around the filter are refused.
+    expect(checkQuery(moderator, "doctors", read)).not.toBeNull();
+    expect(checkQuery(moderator, "doctors", [["select", ["id, email"]]])).not.toBeNull();
+    expect(checkQuery(moderator, "doctors", [["select", ["id, pmc_number"]]])).not.toBeNull();
+    expect(checkQuery(moderator, "doctors", [["select", ["id"]], ["eq", ["email", "a@b.c"]]])).not.toBeNull();
+    expect(checkQuery(moderator, "doctors", [["select", ["id"]], ["or", ["status.eq.pending"]]])).not.toBeNull();
+    expect(checkQuery(moderator, "doctors", [["eq", ["id", "1"]], ["select", ["id"]]])).not.toBeNull();
+    expect(checkQuery(moderator, "lab_tests", [["select", ["test_id, tests(name)"]]])).not.toBeNull();
+    expect(checkQuery(moderator, "nurses", [["select", ["id, cnic_url"]]])).not.toBeNull();
   });
   it("does not serve data that lives in Firebase or is outside the panel", () => {
     expect(checkQuery(admin, "orders", read)).toBe("This data lives in Firebase.");

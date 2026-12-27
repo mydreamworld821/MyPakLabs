@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { useMyNurse } from "@/hooks/useApprovedNurse";
+import { answerCounter, priceFrom, sendOffer, watchLiveRequests, watchNurseOffers } from "@/lib/emergencyStore";
 import { useAuth } from "@/contexts/AuthContext";
 import { useGeolocation } from "@/hooks/useGeolocation";
 import Navbar from "@/components/layout/Navbar";
@@ -32,6 +33,7 @@ import {
 
 interface EmergencyRequest {
   id: string;
+  patient_id: string;
   patient_name: string;
   location_lat: number;
   location_lng: number;
@@ -47,6 +49,7 @@ interface EmergencyRequest {
 
 interface NurseProfile {
   id: string;
+  status: string;
   full_name: string;
   services_offered: string[];
   home_visit_radius: number | null;
@@ -87,14 +90,14 @@ const calculateDistance = (lat1: number, lng1: number, lat2: number, lng2: numbe
 };
 
 export default function NurseEmergencyFeed() {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { getCurrentPosition, loading: locationLoading } = useGeolocation();
   const [loading, setLoading] = useState(true);
   const [nurseProfile, setNurseProfile] = useState<NurseProfile | null>(null);
-  const [requests, setRequests] = useState<EmergencyRequest[]>([]);
+  const [allRequests, setAllRequests] = useState<EmergencyRequest[]>([]);
   const [myOffers, setMyOffers] = useState<Record<string, boolean>>({});
-  const [myOfferDetails, setMyOfferDetails] = useState<Array<{ request_id: string; status: string; patient_counter_price: number | null }>>([]);
+  const [myOfferDetails, setMyOfferDetails] = useState<Array<{ id: string; request_id: string; status: string; patient_counter_price: number | null }>>([]);
   const [currentLocation, setCurrentLocation] = useState<{ lat: number; lng: number } | null>(null);
   
   // Offer dialog state
@@ -105,62 +108,68 @@ export default function NurseEmergencyFeed() {
   const [offerMessage, setOfferMessage] = useState("");
   const [submittingOffer, setSubmittingOffer] = useState(false);
 
+  const { nurse: myNurse, loading: nurseLoading } = useMyNurse();
+
   useEffect(() => {
+    if (authLoading) return;
     if (!user) {
       navigate("/auth");
       return;
     }
-    
-    fetchNurseProfile();
     handleGetLocation();
-  }, [user]);
+  }, [user, authLoading]);
 
+  // Only an approved nurse may open the feed.
   useEffect(() => {
-    if (!nurseProfile) return;
-    
-    fetchRequests();
+    if (!user || nurseLoading) return;
+    if (!myNurse || myNurse.status !== "approved") {
+      toast({
+        title: "Access Denied",
+        description: "Only approved nurses can access emergency requests",
+        variant: "destructive",
+      });
+      setLoading(false);
+      navigate("/nurse-dashboard");
+      return;
+    }
+    setNurseProfile(myNurse);
+    if (myNurse.per_visit_fee) setOfferPrice(String(myNurse.per_visit_fee));
+  }, [user, myNurse, nurseLoading]);
 
-    // Subscribe to real-time updates for the feed page
-    const channel = supabase
-      .channel('emergency-requests-feed')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'emergency_nursing_requests',
-          filter: `status=eq.live`,
-        },
-        () => {
-          fetchRequests();
-          playNotificationSound();
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'nurse_offers',
-        },
-        (payload: any) => {
-          // Refresh when patient sends a counter offer
-          if (payload.new?.patient_counter_price) {
-            fetchRequests();
-            playNotificationSound();
-            toast({
-              title: "💰 Patient Counter Offer!",
-              description: `Patient offered PKR ${payload.new.patient_counter_price.toLocaleString()}`,
-            });
-          }
-        }
-      )
-      .subscribe();
+  // Live requests and this nurse's own offers arrive as they change.
+  useEffect(() => {
+    if (!nurseProfile || !user) return;
+
+    const stopRequests = watchLiveRequests(
+      (rows, added) => {
+        setAllRequests(rows as EmergencyRequest[]);
+        setLoading(false);
+        if (added.length > 0) playNotificationSound();
+      },
+      (error) => {
+        setLoading(false);
+        toast({ title: "Could not load requests", description: error.message, variant: "destructive" });
+      },
+    );
+    const stopOffers = watchNurseOffers(user.id, (rows) => {
+      const offersMap: Record<string, boolean> = {};
+      rows.forEach((o) => { offersMap[o.request_id] = true; });
+      setMyOffers(offersMap);
+      setMyOfferDetails(rows as any[]);
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      stopRequests();
+      stopOffers();
     };
-  }, [nurseProfile, currentLocation]);
+  }, [nurseProfile, user]);
+
+  // Only requests inside the nurse's home-visit distance, when the location is known.
+  const requests = currentLocation && nurseProfile?.home_visit_radius
+    ? allRequests.filter((req) => calculateDistance(
+        currentLocation.lat, currentLocation.lng, req.location_lat, req.location_lng,
+      ) <= (nurseProfile.home_visit_radius || 50))
+    : allRequests;
 
   const playNotificationSound = () => {
     try {
@@ -180,30 +189,6 @@ export default function NurseEmergencyFeed() {
     }
   };
 
-  const fetchNurseProfile = async () => {
-    const { data, error } = await supabase
-      .from("nurses")
-      .select("id, full_name, services_offered, home_visit_radius, city, per_visit_fee")
-      .eq("firebase_uid", user?.id)
-      .eq("status", "approved")
-      .maybeSingle();
-
-    if (error || !data) {
-      toast({
-        title: "Access Denied",
-        description: "Only approved nurses can access emergency requests",
-        variant: "destructive",
-      });
-      navigate("/nurse-dashboard");
-      return;
-    }
-
-    setNurseProfile(data);
-    if (data.per_visit_fee) {
-      setOfferPrice(data.per_visit_fee.toString());
-    }
-  };
-
   const handleGetLocation = async () => {
     const position = await getCurrentPosition();
     if (position) {
@@ -214,97 +199,41 @@ export default function NurseEmergencyFeed() {
     }
   };
 
-  const fetchRequests = async () => {
-    setLoading(true);
-    
-    const { data: requestsData } = await supabase
-      .from("emergency_nursing_requests")
-      .select("*")
-      .eq("status", "live")
-      .order("created_at", { ascending: false });
-
-    if (requestsData) {
-      // Filter by distance if we have location
-      let filteredRequests = requestsData;
-      if (currentLocation && nurseProfile?.home_visit_radius) {
-        filteredRequests = requestsData.filter((req) => {
-          const distance = calculateDistance(
-            currentLocation.lat,
-            currentLocation.lng,
-            req.location_lat,
-            req.location_lng
-          );
-          return distance <= (nurseProfile.home_visit_radius || 50);
-        });
-      }
-      setRequests(filteredRequests);
-    }
-
-    // Fetch my existing offers
-    if (nurseProfile) {
-      const { data: offersData } = await supabase
-        .from("nurse_offers")
-        .select("request_id, status, patient_counter_price")
-        .eq("nurse_id", nurseProfile.id);
-
-      if (offersData) {
-        const offersMap: Record<string, boolean> = {};
-        offersData.forEach((o: any) => { offersMap[o.request_id] = true; });
-        setMyOffers(offersMap);
-        // Store full offer data for counter-offer display
-        setMyOfferDetails(offersData as any[]);
-      }
-    }
-
-    setLoading(false);
-  };
-
   const openOfferDialog = (request: EmergencyRequest) => {
     setSelectedRequest(request);
     setOfferDialogOpen(true);
   };
 
   const handleSubmitOffer = async () => {
-    if (!selectedRequest || !nurseProfile || !offerPrice || !offerEta) {
-      toast({ title: "Error", description: "Please fill all required fields", variant: "destructive" });
+    const price = priceFrom(offerPrice);
+    const eta = parseInt(offerEta, 10);
+    if (!selectedRequest || !nurseProfile || !user || !price || !(eta > 0 && eta <= 1440)) {
+      toast({ title: "Error", description: "Please enter a valid price and arrival time", variant: "destructive" });
       return;
     }
 
     setSubmittingOffer(true);
 
-    let distance = null;
-    if (currentLocation) {
-      distance = calculateDistance(
-        currentLocation.lat,
-        currentLocation.lng,
-        selectedRequest.location_lat,
-        selectedRequest.location_lng
-      );
-    }
+    const distance = currentLocation
+      ? calculateDistance(
+          currentLocation.lat, currentLocation.lng,
+          selectedRequest.location_lat, selectedRequest.location_lng,
+        )
+      : null;
 
-    const { error } = await supabase
-      .from("nurse_offers")
-      .upsert({
-        request_id: selectedRequest.id,
-        nurse_id: nurseProfile.id,
-        offered_price: parseInt(offerPrice),
-        eta_minutes: parseInt(offerEta),
-        message: offerMessage || null,
-        nurse_lat: currentLocation?.lat || null,
-        nurse_lng: currentLocation?.lng || null,
-        distance_km: distance ? Math.round(distance * 100) / 100 : null,
-        status: 'pending' as any,
-        patient_counter_price: null,
-      }, { onConflict: 'request_id,nurse_id' });
+    const { error } = await sendOffer(selectedRequest, nurseProfile, user.id, {
+      price,
+      etaMinutes: eta,
+      message: offerMessage,
+      lat: currentLocation?.lat,
+      lng: currentLocation?.lng,
+      distanceKm: distance,
+    });
 
     setSubmittingOffer(false);
 
     if (error) {
-      if (error.code === "23505") {
-        toast({ title: "Already Sent", description: "You've already sent an offer for this request", variant: "destructive" });
-      } else {
-        toast({ title: "Error", description: "Failed to submit offer", variant: "destructive" });
-      }
+      toast({ title: "Error", description: error.message || "Failed to submit offer", variant: "destructive" });
       return;
     }
 
@@ -315,7 +244,6 @@ export default function NurseEmergencyFeed() {
 
     setOfferDialogOpen(false);
     setOfferMessage("");
-    setMyOffers(prev => ({ ...prev, [selectedRequest.id]: true }));
   };
 
   const getTimeAgo = (date: string) => {
@@ -358,9 +286,6 @@ export default function NurseEmergencyFeed() {
             <Button variant="outline" size="sm" onClick={handleGetLocation} disabled={locationLoading}>
               <Navigation className="w-4 h-4 mr-1" />
               {currentLocation ? "📍" : "GPS"}
-            </Button>
-            <Button variant="outline" size="sm" onClick={fetchRequests}>
-              <RefreshCw className="w-4 h-4" />
             </Button>
           </div>
         </div>
@@ -474,18 +399,9 @@ export default function NurseEmergencyFeed() {
                                     size="sm"
                                     className="flex-1 bg-green-600 hover:bg-green-700"
                                     onClick={async () => {
-                                      const { error } = await supabase
-                                        .from("nurse_offers")
-                                        .update({ 
-                                          offered_price: offerDetail.patient_counter_price!,
-                                          patient_counter_price: null,
-                                          status: "pending" as any 
-                                        })
-                                        .eq("request_id", request.id)
-                                        .eq("nurse_id", nurseProfile!.id);
+                                      const { error } = await answerCounter(offerDetail, offerDetail.patient_counter_price!);
                                       if (!error) {
                                         toast({ title: "Counter Accepted!", description: "You accepted the patient's counter price" });
-                                        fetchRequests();
                                       }
                                     }}
                                   >

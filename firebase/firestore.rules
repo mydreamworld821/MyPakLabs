@@ -35,6 +35,23 @@ service cloud.firestore {
         || (before == 'confirmed' && next in ['completed', 'cancelled']);
     }
     function after(table, id) { return getAfter(/databases/$(database)/documents/$(table)/$(id)).data; }
+    // An approved nurse: staff save nurse_accounts/{account ID} when they approve a nurse.
+    function approvedNurse() {
+      return signedIn() && exists(/databases/$(database)/documents/nurse_accounts/$(uid()));
+    }
+    function myNurseId() { return get(/databases/$(database)/documents/nurse_accounts/$(uid())).data.nurse_id; }
+    function emergencyRequest(id) {
+      return get(/databases/$(database)/documents/emergency_nursing_requests/$(id)).data;
+    }
+    function offerSide() {
+      return signedIn() && (staff() || resource.data.get('nurse_user_id', null) == uid()
+        || resource.data.get('patient_id', null) == uid());
+    }
+    function goodOffer() {
+      return incoming().offered_price is number && incoming().offered_price > 0
+        && incoming().offered_price <= 1000000
+        && incoming().eta_minutes is number && incoming().eta_minutes > 0 && incoming().eta_minutes <= 1440;
+    }
 
     // ---------- Profiles: each person reads and edits only their own ----------
     // The website and the mobile app share one profile per person, saved under the person's own account ID.
@@ -170,16 +187,101 @@ service cloud.firestore {
       allow write: if staff();
     }
 
-    // ---------- Emergency nursing history (new requests are not taken here yet) ----------
+    // ---------- Which account is an approved nurse; staff keep it on every approval ----------
+    match /nurse_accounts/{id} {
+      allow get: if staff() || (signedIn() && id == uid());
+      allow list, write: if staff();
+    }
+
+    // ---------- Emergency nursing: a live request, nurses' offers, the chosen nurse's visit ----------
     match /emergency_nursing_requests/{id} {
-      allow read: if signedIn() && (resource.data.patient_id == uid() || staff());
-      allow write: if staff();
+      // The patient, staff, the chosen nurse, and every approved nurse while the request is still live.
+      allow read: if signedIn() && (resource.data.patient_id == uid() || staff()
+        || resource.data.get('accepted_nurse_user_id', null) == uid()
+        || (resource.data.status == 'live' && approvedNurse()));
+      allow create: if signedIn() && incoming().id == id && incoming().patient_id == uid()
+        && incoming().status == 'live'
+        && incoming().patient_name is string && incoming().patient_name.size() > 0
+        && incoming().patient_phone is string && incoming().patient_phone.size() >= 5
+        && incoming().location_lat is number && incoming().location_lng is number
+        && incoming().services_needed is list && incoming().services_needed.size() > 0
+        && incoming().services_needed.size() <= 20
+        && incoming().urgency in ['critical', 'within_1_hour', 'scheduled']
+        && (isEmpty('patient_offer_price') || (incoming().patient_offer_price is number
+             && incoming().patient_offer_price > 0 && incoming().patient_offer_price <= 1000000))
+        && isEmpty('accepted_offer_id') && isEmpty('accepted_nurse_id') && isEmpty('accepted_nurse_user_id')
+        && isEmpty('completed_at') && isEmpty('admin_notes') && isEmpty('patient_rating');
+      allow update: if staff()
+        || (signedIn() && resource.data.patient_id == uid() && (
+             // Cancel before the visit starts.
+             (changed().hasOnly(['status', 'cancelled_at', 'cancellation_reason', 'updated_at'])
+               && incoming().status == 'cancelled' && resource.data.status in ['live', 'accepted'])
+             // Choose one nurse: the request and that nurse's offer change in the same write.
+             || (changed().hasOnly(['status', 'accepted_offer_id', 'accepted_nurse_id',
+                   'accepted_nurse_user_id', 'updated_at'])
+               && resource.data.status == 'live' && incoming().status == 'accepted'
+               && after('nurse_offers', incoming().accepted_offer_id).request_id == id
+               && after('nurse_offers', incoming().accepted_offer_id).status == 'accepted'
+               && after('nurse_offers', incoming().accepted_offer_id).nurse_id == incoming().accepted_nurse_id
+               && after('nurse_offers', incoming().accepted_offer_id).nurse_user_id
+                    == incoming().accepted_nurse_user_id)
+             // Rate the finished visit.
+             || (changed().hasOnly(['patient_rating', 'patient_review', 'tip_amount', 'updated_at'])
+               && resource.data.status == 'completed'
+               && incoming().patient_rating is number
+               && incoming().patient_rating >= 1 && incoming().patient_rating <= 5)))
+        // The chosen nurse starts and finishes the visit.
+        || (signedIn() && resource.data.get('accepted_nurse_user_id', null) == uid()
+            && changed().hasOnly(['status', 'completed_at', 'updated_at'])
+            && ((resource.data.status == 'accepted' && incoming().status in ['in_progress', 'completed'])
+              || (resource.data.status == 'in_progress' && incoming().status == 'completed')));
+      allow delete: if staff();
     }
     match /nurse_offers/{id} {
-      allow get: if staff() || isNurse(resource.data.nurse_id) || (signedIn()
-        && get(/databases/$(database)/documents/emergency_nursing_requests/$(resource.data.request_id))
-             .data.patient_id == uid());
-      allow list, write: if staff();
+      // A nurse may look up whether they already sent an offer; otherwise only the two sides and staff.
+      allow get: if resource == null ? approvedNurse() : offerSide();
+      allow list: if offerSide();
+      // One offer per approved nurse on a request that is still live, saved under that nurse's own record.
+      allow create: if approvedNurse()
+        && id == incoming().request_id + '_' + incoming().nurse_id && incoming().id == id
+        && incoming().nurse_user_id == uid() && incoming().nurse_id == myNurseId()
+        && incoming().status == 'pending' && isEmpty('patient_counter_price') && goodOffer()
+        && emergencyRequest(incoming().request_id).status == 'live'
+        && emergencyRequest(incoming().request_id).patient_id == incoming().patient_id;
+      allow update: if staff()
+        // The nurse changes the price or answers a counter offer while the request is live.
+        || (signedIn() && resource.data.get('nurse_user_id', null) == uid()
+            && changed().hasOnly(['offered_price', 'eta_minutes', 'message', 'nurse_lat', 'nurse_lng',
+                 'distance_km', 'status', 'patient_counter_price', 'updated_at'])
+            && resource.data.status in ['pending', 'countered'] && incoming().status == 'pending'
+            && isEmpty('patient_counter_price') && goodOffer()
+            && emergencyRequest(resource.data.request_id).status == 'live')
+        // The patient proposes another price, turns the offer down, or accepts it with the request.
+        || (signedIn() && resource.data.get('patient_id', null) == uid()
+            && resource.data.status in ['pending', 'countered']
+            && ((changed().hasOnly(['status', 'patient_counter_price', 'updated_at'])
+                  && incoming().status == 'countered' && incoming().patient_counter_price is number
+                  && incoming().patient_counter_price > 0 && incoming().patient_counter_price <= 1000000)
+              || (changed().hasOnly(['status', 'updated_at']) && (incoming().status == 'rejected'
+                  || (incoming().status == 'accepted'
+                      && after('emergency_nursing_requests', resource.data.request_id).accepted_offer_id == id
+                      && after('emergency_nursing_requests', resource.data.request_id).status == 'accepted')))));
+      allow delete: if staff();
+    }
+    // Where the chosen nurse is, saved under the request's ID.
+    match /nurse_emergency_tracking/{id} {
+      // Both sides follow the visit from the moment a nurse is chosen, before the first position is saved.
+      allow get: if signedIn() && (staff() || (resource == null
+        ? (emergencyRequest(id).patient_id == uid()
+            || emergencyRequest(id).get('accepted_nurse_user_id', null) == uid())
+        : (resource.data.nurse_user_id == uid() || resource.data.patient_id == uid())));
+      allow list: if staff();
+      allow create, update: if signedIn() && incoming().id == id && incoming().request_id == id
+        && incoming().nurse_user_id == uid()
+        && emergencyRequest(id).accepted_nurse_user_id == uid()
+        && emergencyRequest(id).patient_id == incoming().patient_id
+        && emergencyRequest(id).status in ['accepted', 'in_progress', 'completed'];
+      allow delete: if staff();
     }
 
     // ---------- Running numbers for booking IDs: they can only go up by one ----------

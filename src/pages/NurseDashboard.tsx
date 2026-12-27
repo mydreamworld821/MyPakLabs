@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
+import { readOffer, watchNurseJobs } from "@/lib/emergencyStore";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { sendAdminEmailNotification } from "@/utils/adminNotifications";
@@ -272,42 +273,23 @@ const NurseDashboard = () => {
     }
     fetchNurseProfile();
     fetchBookings();
-    fetchActiveEmergencyJobs();
   }, [user, navigate]);
 
-  // Subscribe to offer status changes (to know when patient accepts)
+  // Emergency jobs the patient gave to this nurse, kept up to date live.
   useEffect(() => {
-    if (!nurse) return;
-
-    const channel = supabase
-      .channel('nurse-offer-updates')
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'nurse_offers',
-          filter: `nurse_id=eq.${nurse.id}`,
-        },
-        (payload: any) => {
-          if (payload.new.status === 'accepted') {
-            toast.success("🎉 Your offer was accepted! Patient is waiting for you.", {
-              duration: 10000,
-              action: {
-                label: "Go to Job",
-                onClick: () => navigate(`/nurse-active-job/${payload.new.request_id}`)
-              }
-            });
-            fetchActiveEmergencyJobs();
-          }
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [nurse, navigate]);
+    if (!nurse || !user) return;
+    let latest = 0;
+    const stop = watchNurseJobs(user.id, async (rows) => {
+      const turn = ++latest;
+      const open = rows.filter((row) => ["accepted", "in_progress"].includes(row.status));
+      const jobs = await Promise.all(open.map(async (request) => {
+        const offer = request.accepted_offer_id ? await readOffer(request.accepted_offer_id) : null;
+        return { ...request, offer: offer ? { offered_price: offer.offered_price, eta_minutes: offer.eta_minutes } : null };
+      }));
+      if (turn === latest) setActiveJobs(jobs as ActiveEmergencyJob[]);
+    });
+    return stop;
+  }, [nurse, user]);
 
   const fetchNurseProfile = async () => {
     if (!user) return;
@@ -412,51 +394,6 @@ const NurseDashboard = () => {
     const timer = setInterval(check, 30000);
     return () => clearInterval(timer);
   }, [bookings]);
-
-  const fetchActiveEmergencyJobs = async () => {
-    if (!user) return;
-
-    try {
-      const { data: nurseData } = await supabase
-        .from("nurses")
-        .select("id")
-        .eq("firebase_uid", user.id)
-        .single();
-
-      if (!nurseData) return;
-
-      // Get accepted emergency requests for this nurse
-      const { data: requests, error } = await supabase
-        .from("emergency_nursing_requests")
-        .select("*")
-        .eq("accepted_nurse_id", nurseData.id)
-        .in("status", ["accepted", "in_progress"])
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
-
-      // Get offers for these requests
-      const jobs: ActiveEmergencyJob[] = [];
-      for (const request of requests || []) {
-        const { data: offerData } = await supabase
-          .from("nurse_offers")
-          .select("offered_price, eta_minutes")
-          .eq("request_id", request.id)
-          .eq("nurse_id", nurseData.id)
-          .eq("status", "accepted")
-          .maybeSingle();
-
-        jobs.push({
-          ...request,
-          offer: offerData,
-        });
-      }
-
-      setActiveJobs(jobs);
-    } catch (error) {
-      console.error("Error fetching active jobs:", error);
-    }
-  };
 
   const handleArrayToggle = (field: string, value: string) => {
     setFormData(prev => {

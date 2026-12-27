@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { X, MapPin, Clock, Star, User, Navigation, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { supabase } from '@/integrations/supabase/client';
+import { priceFrom, sendOffer } from '@/lib/emergencyStore';
+import { useAuth } from '@/contexts/AuthContext';
 import { useGeolocation } from '@/hooks/useGeolocation';
 import { toast } from '@/hooks/use-toast';
 
@@ -47,6 +48,9 @@ interface EmergencyFlashNotificationProps {
   distance: number | null;
   patientOfferPrice: number | null;
   nurseId: string;
+  /** The saved request and the nurse's own record, needed to send an offer. */
+  request: Record<string, any> | null;
+  nurse: Record<string, any> | null;
   onDismiss: () => void;
   onAccepted?: () => void;
   autoHideSeconds?: number;
@@ -75,7 +79,8 @@ const EmergencyFlashNotificationContent = ({
   urgency,
   distance,
   patientOfferPrice,
-  nurseId,
+  request,
+  nurse,
   onDismiss,
   onAccepted,
   autoHideSeconds = 45,
@@ -88,6 +93,7 @@ const EmergencyFlashNotificationContent = ({
     console.error('useNavigate failed:', e);
   }
 
+  const { user } = useAuth();
   const { getCurrentPosition } = useGeolocation();
   const [isVisible, setIsVisible] = useState(false);
   const [countdown, setCountdown] = useState(autoHideSeconds);
@@ -121,36 +127,6 @@ const EmergencyFlashNotificationContent = ({
 
     return () => clearInterval(interval);
   }, [isVisible, showOfferInput]);
-
-  // Subscribe to request status changes (if another nurse accepts)
-  useEffect(() => {
-    const channel = supabase
-      .channel(`request-${requestId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'emergency_nursing_requests',
-          filter: `id=eq.${requestId}`,
-        },
-        (payload) => {
-          if (payload.new.status !== 'live') {
-            // Request is no longer available
-            toast({
-              title: "Request Taken",
-              description: "This request has been accepted by another nurse",
-            });
-            handleDismiss();
-          }
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [requestId]);
 
   const handleDismiss = useCallback(() => {
     setIsVisible(false);
@@ -190,30 +166,24 @@ const EmergencyFlashNotificationContent = ({
         currentLng = position.longitude;
       }
 
-      // Submit the offer
-      const { error } = await supabase
-        .from('nurse_offers')
-        .insert({
-          request_id: requestId,
-          nurse_id: nurseId,
-          offered_price: parseInt(offerPrice),
-          eta_minutes: parseInt(etaMinutes),
-          nurse_lat: currentLat,
-          nurse_lng: currentLng,
-          distance_km: distance,
-          status: 'pending',
+      const price = priceFrom(offerPrice);
+      const eta = parseInt(etaMinutes, 10);
+      if (!request || !nurse || !user || !price || !(eta > 0 && eta <= 1440)) {
+        toast({
+          title: "Missing Information",
+          description: "Please enter a valid price and arrival time",
+          variant: "destructive",
         });
+        return;
+      }
+
+      // Submit the offer
+      const { error } = await sendOffer(request, nurse, user.id, {
+        price, etaMinutes: eta, lat: currentLat, lng: currentLng, distanceKm: distance,
+      });
 
       if (error) {
-        if (error.code === '23505') {
-          toast({
-            title: "Already Submitted",
-            description: "You've already sent an offer for this request",
-            variant: "destructive",
-          });
-        } else {
-          throw error;
-        }
+        throw error;
       } else {
         setIsAccepted(true);
         toast({

@@ -1,3 +1,4 @@
+import { syncNurseAccount } from "@/lib/providerAccess";
 import { fileUrl } from "@/lib/firebaseFiles";
 import { useState, useEffect } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
@@ -125,6 +126,9 @@ const AdminNurses = () => {
         .eq("id", selectedNurse.id);
 
       if (error) throw error;
+      const access = await syncNurseAccount(
+        selectedNurse.id, (selectedNurse as any).firebase_uid ?? (selectedNurse as any).user_id, status === "approved");
+      if (access.error) toast.error(access.error.message);
 
       toast.success(`Nurse ${status === "approved" ? "approved" : status === "rejected" ? "rejected" : "updated"} successfully`);
       setShowDialog(false);

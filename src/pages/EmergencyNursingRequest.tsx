@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
 import { fdb } from "@/lib/firestoreDb";
 import { useAuth } from "@/contexts/AuthContext";
 import { useGeolocation } from "@/hooks/useGeolocation";
@@ -14,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/hooks/use-toast";
-import { sendEmergencyNotificationToNurses } from "@/utils/fcmNotifications";
+import { createEmergencyRequest, priceFrom } from "@/lib/emergencyStore";
 import { sendAdminEmailNotification } from "@/utils/adminNotifications";
 import {
   AlertTriangle,
@@ -184,66 +183,53 @@ export default function EmergencyNursingRequest() {
     setLoading(true);
     
     try {
-      console.log('Submitting emergency request...');
-      
-      const { data, error } = await supabase
-        .from("emergency_nursing_requests")
-        .insert({
-          patient_id: user.id,
-          patient_name: formData.patientName,
-          patient_phone: formData.patientPhone,
-          location_lat: formData.locationLat,
-          location_lng: formData.locationLng,
-          location_address: formData.locationAddress,
-          house_address: formData.houseAddress.trim(),
-          city: formData.city,
-          services_needed: formData.servicesNeeded,
-          urgency: formData.urgency,
-          patient_offer_price: formData.patientOfferPrice ? parseInt(formData.patientOfferPrice) : null,
-          notes: formData.notes,
-          status: "live",
-        })
-        .select()
-        .single();
-
-      if (error) {
-        console.error('Error submitting emergency request:', error);
+      if (formData.patientName.trim().length === 0 || formData.patientPhone.trim().length < 5) {
         setLoading(false);
         toast({
-          title: "Error",
-          description: "Failed to submit request. Please try again.",
+          title: "Name and Phone Required",
+          description: "Please enter the patient's name and a phone number the nurse can call",
           variant: "destructive",
         });
         return;
       }
 
-      console.log('Emergency request submitted successfully:', data.id);
-
-      // Send FCM push notification to all nurses (don't await)
-      sendEmergencyNotificationToNurses(
-        data.id,
-        formData.city,
-        formData.servicesNeeded,
-        formData.urgency
-      ).then((result) => {
-        console.log('FCM notification sent:', result);
-      }).catch((err) => {
-        console.error('FCM notification error:', err);
+      const { id: requestId, error } = await createEmergencyRequest(user.id, {
+        patient_name: formData.patientName.trim(),
+        patient_phone: formData.patientPhone.trim(),
+        location_lat: formData.locationLat,
+        location_lng: formData.locationLng,
+        location_address: formData.locationAddress,
+        house_address: formData.houseAddress.trim(),
+        city: formData.city,
+        services_needed: formData.servicesNeeded,
+        urgency: formData.urgency,
+        patient_offer_price: priceFrom(formData.patientOfferPrice),
+        notes: formData.notes,
       });
 
-      // Send email notification to admin and customer (don't await)
-      supabase.auth.getUser().then(({ data: authData }) => {
-        sendAdminEmailNotification({
-          type: 'emergency_request',
-          patientName: formData.patientName,
-          patientPhone: formData.patientPhone,
-          patientEmail: authData?.user?.email || undefined,
-          city: formData.city,
-          urgency: formData.urgency,
-          services: formData.servicesNeeded,
-        }).catch((err) => {
-          console.error('Admin notification error:', err);
+      if (error || !requestId) {
+        console.error('Error submitting emergency request:', error);
+        setLoading(false);
+        toast({
+          title: "Error",
+          description: error?.message || "Failed to submit request. Please try again.",
+          variant: "destructive",
         });
+        return;
+      }
+      const data = { id: requestId };
+
+      // Send email notification to admin and customer (don't await)
+      sendAdminEmailNotification({
+        type: 'emergency_request',
+        patientName: formData.patientName,
+        patientPhone: formData.patientPhone,
+        patientEmail: user.email || undefined,
+        city: formData.city,
+        urgency: formData.urgency,
+        services: formData.servicesNeeded,
+      }).catch((err) => {
+        console.error('Admin notification error:', err);
       });
 
       toast({

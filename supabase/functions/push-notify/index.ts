@@ -7,6 +7,7 @@ import { z } from "npm:zod@3";
 import { authenticate, isUuid } from "../_shared/caller.ts";
 import { firebaseRecord } from "../_shared/firebase.ts";
 import { sendToUsers } from "../_shared/push.ts";
+import { EMERGENCY_EVENTS, emergencyAlert, emergencyAudience } from "./emergency.ts";
 import { BOOKING_TABLES, bookingAlert, bookingRecipients, type BookingTable, type Recipient } from "./content.ts";
 
 const Token = z.string().min(20).max(4096);
@@ -22,6 +23,12 @@ const BodySchema = z.discriminatedUnion("action", [
     table: z.enum(BOOKING_TABLES),
     ids: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).min(1).max(7),
     event: z.enum(["created", "updated"]),
+  }),
+  z.object({
+    action: z.literal("emergency"),
+    id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+    event: z.enum(EMERGENCY_EVENTS),
+    offerId: z.string().regex(/^[A-Za-z0-9_-]{1,140}$/).optional(),
   }),
 ]);
 
@@ -79,6 +86,55 @@ Deno.serve(async (req) => {
       const { error } = await admin.from("fcm_tokens").delete().eq("token", body.token).eq("user_id", caller.uid);
       if (error) return json(500, { error: "The device could not be removed" });
       return json(200, { success: true });
+    }
+
+    if (body.action === "emergency") {
+      // The request is read with the caller's own token, so only someone allowed to see it can announce it.
+      const request = await firebaseRecord(caller.token, "emergency_nursing_requests", body.id);
+      if (!request) return json(404, { error: "Request not found" });
+      const audience = emergencyAudience({
+        event: body.event,
+        callerUid: caller.uid,
+        patientUid: text(request.patient_id),
+        acceptedNurseUid: text(request.accepted_nurse_user_id),
+        status: text(request.status),
+      });
+      if (!audience) return json(403, { error: "Forbidden" });
+
+      let userIds: string[] = [];
+      if (audience === "nurses") {
+        // Every approved nurse who takes emergency calls.
+        const { data } = await admin.from("nurses").select("firebase_uid")
+          .eq("status", "approved").eq("emergency_available", true).not("firebase_uid", "is", null).limit(1000);
+        userIds = (data ?? []).map((row: { firebase_uid: string }) => row.firebase_uid);
+      } else if (audience === "patient") {
+        // A nurse may only announce an offer they really sent on this request.
+        if (body.event === "offer") {
+          const { data: nurse } = await admin.from("nurses").select("id").eq("firebase_uid", caller.uid).maybeSingle();
+          const offer = nurse ? await firebaseRecord(caller.token, "nurse_offers", `${body.id}_${nurse.id}`) : null;
+          if (!offer || text(offer.nurse_user_id) !== caller.uid) return json(403, { error: "Forbidden" });
+        }
+        userIds = [text(request.patient_id) ?? ""];
+      } else if (body.event === "counter") {
+        const offer = body.offerId ? await firebaseRecord(caller.token, "nurse_offers", body.offerId) : null;
+        if (!offer || text(offer.request_id) !== body.id) return json(404, { error: "Offer not found" });
+        userIds = [text(offer.nurse_user_id) ?? ""];
+      } else {
+        userIds = [text(request.accepted_nurse_user_id) ?? ""];
+      }
+      userIds = userIds.filter((uid) => uid && uid !== caller.uid);
+
+      const result = await sendToUsers(admin, userIds, emergencyAlert({
+        event: body.event,
+        audience,
+        id: body.id,
+        status: text(request.status),
+        urgency: text(request.urgency),
+      }), { ttlSeconds: 600 });
+      return json(200, {
+        success: true, recipients: userIds.length, sentCount: result.sentCount,
+        ...(result.firstFailure ? { firstFailure: result.firstFailure } : {}),
+      });
     }
 
     // The booking is read with the caller's own token, so only someone allowed to see it can announce it.

@@ -3,12 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { X, DollarSign, Clock, User, Loader2, ArrowRightLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { supabase } from '@/integrations/supabase/client';
+import { answerCounter, counterOffer, priceFrom } from '@/lib/emergencyStore';
 import { toast } from '@/hooks/use-toast';
 
 export type CounterRole = 'nurse' | 'patient';
 
 export interface CounterOfferFlashProps {
+  /** The saved offer being negotiated. */
+  offer: Record<string, any>;
   offerId: string;
   requestId: string;
   role: CounterRole; // who is viewing this popup
@@ -21,7 +23,7 @@ export interface CounterOfferFlashProps {
 }
 
 const CounterOfferFlashNotification = ({
-  offerId,
+  offer,
   requestId,
   role,
   counterpartyName,
@@ -62,20 +64,17 @@ const CounterOfferFlashNotification = ({
   }, [onDismiss]);
 
   const handleAccept = async () => {
+    // The nurse agrees to the patient's price. For the patient the nurse's new price is already
+    // saved on the offer, so the next step is choosing that nurse on the request page.
+    if (role === 'patient') {
+      handleView();
+      return;
+    }
     setSubmitting(true);
-    // Whoever accepts -> set offered_price to theirCounterPrice, clear counter, mark pending again
-    // If role==='patient' accepting nurse's response: same logic.
-    const { error } = await supabase
-      .from('nurse_offers')
-      .update({
-        offered_price: theirCounterPrice,
-        patient_counter_price: null,
-        status: 'pending' as any,
-      })
-      .eq('id', offerId);
+    const { error } = await answerCounter(offer, theirCounterPrice);
     setSubmitting(false);
     if (error) {
-      toast({ title: 'Error', description: 'Failed to accept counter', variant: 'destructive' });
+      toast({ title: 'Error', description: error.message || 'Failed to accept counter', variant: 'destructive' });
       return;
     }
     toast({ title: 'Counter Accepted ✅', description: `Price set to PKR ${theirCounterPrice.toLocaleString()}` });
@@ -83,24 +82,20 @@ const CounterOfferFlashNotification = ({
   };
 
   const handleSendCounter = async () => {
-    if (!newPrice || isNaN(parseInt(newPrice))) {
+    const price = priceFrom(newPrice);
+    if (!price) {
       toast({ title: 'Enter price', variant: 'destructive' });
       return;
     }
     setSubmitting(true);
-    // If I'm the patient -> set patient_counter_price + status='countered'
-    // If I'm the nurse  -> update offered_price (new ask), clear patient_counter_price, status='pending'
-    const update = role === 'patient'
-      ? { patient_counter_price: parseInt(newPrice), status: 'countered' as any }
-      : { offered_price: parseInt(newPrice), patient_counter_price: null, status: 'pending' as any };
-
-    const { error } = await supabase.from('nurse_offers').update(update).eq('id', offerId);
+    // The patient proposes a price to the nurse; the nurse answers with a new asking price.
+    const { error } = role === 'patient' ? await counterOffer(offer, price) : await answerCounter(offer, price);
     setSubmitting(false);
     if (error) {
-      toast({ title: 'Error', description: 'Failed to send counter', variant: 'destructive' });
+      toast({ title: 'Error', description: error.message || 'Failed to send counter', variant: 'destructive' });
       return;
     }
-    toast({ title: 'Counter Sent 💰', description: `PKR ${parseInt(newPrice).toLocaleString()} proposed` });
+    toast({ title: 'Counter Sent 💰', description: `PKR ${price.toLocaleString()} proposed` });
     handleDismiss();
   };
 
@@ -108,7 +103,7 @@ const CounterOfferFlashNotification = ({
     if (role === 'nurse') {
       navigate ? navigate('/nurse-emergency-feed') : (window.location.href = '/nurse-emergency-feed');
     } else {
-      const url = `/emergency-request-status/${requestId}`;
+      const url = `/emergency-request/${requestId}`;
       navigate ? navigate(url) : (window.location.href = url);
     }
     handleDismiss();

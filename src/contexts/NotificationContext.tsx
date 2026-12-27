@@ -1,5 +1,8 @@
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode, Component, ErrorInfo } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode, Component, ErrorInfo } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { useMyNurse } from '@/hooks/useApprovedNurse';
+import { watchLiveRequests, watchNurseOffers, watchPatientOffers } from '@/lib/emergencyStore';
 import { useAuth } from '@/contexts/AuthContext';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useFirebasePushNotifications } from '@/hooks/useFirebasePushNotifications';
@@ -7,6 +10,7 @@ import EmergencyFlashNotification from '@/components/EmergencyFlashNotification'
 import CounterOfferFlashNotification, { CounterRole } from '@/components/CounterOfferFlashNotification';
 
 interface CounterFlash {
+  offer: Record<string, any>;
   offerId: string;
   requestId: string;
   role: CounterRole;
@@ -100,6 +104,7 @@ const calculateDistance = (lat1: number, lng1: number, lat2: number, lng2: numbe
 
 export const NotificationProvider = ({ children }: NotificationProviderProps) => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const { permission, requestPermission, showNotification, playNotificationSound } = usePushNotifications();
   const { 
     requestPermissionAndGetToken: requestFCMPermission, 
@@ -146,32 +151,17 @@ export const NotificationProvider = ({ children }: NotificationProviderProps) =>
   }, [isApprovedNurse]);
 
   // Check if user is an approved nurse
+  const { nurse: myNurse } = useMyNurse();
   useEffect(() => {
-    const checkNurseStatus = async () => {
-      if (!user) {
-        setNurseId(null);
-        setIsApprovedNurse(false);
-        return;
-      }
-
-      const { data } = await supabase
-        .from('nurses')
-        .select('id, status, home_visit_radius')
-        .eq('firebase_uid', user.id)
-        .maybeSingle();
-
-      if (data && data.status === 'approved') {
-        setNurseId(data.id);
-        setIsApprovedNurse(true);
-        setNurseRadius(data.home_visit_radius || 10);
-      } else {
-        setNurseId(null);
-        setIsApprovedNurse(false);
-      }
-    };
-
-    checkNurseStatus();
-  }, [user]);
+    if (user && myNurse?.status === 'approved') {
+      setNurseId(myNurse.id);
+      setIsApprovedNurse(true);
+      setNurseRadius(myNurse.home_visit_radius || 10);
+    } else {
+      setNurseId(null);
+      setIsApprovedNurse(false);
+    }
+  }, [user, myNurse]);
 
   // Subscribe to emergency requests if user is an approved nurse
   // NOTE: This hook must come AFTER the handleNewEmergencyRequest definition
@@ -274,68 +264,34 @@ export const NotificationProvider = ({ children }: NotificationProviderProps) =>
     }
   }, [permission, showNotification, playNotificationSound, nurseLocation, nurseRadius]);
 
-  // Subscribe to emergency requests if user is an approved nurse
-  // This useEffect MUST come AFTER handleNewEmergencyRequest definition
+  // The newest handler, so the live listeners below never restart when the nurse's location changes.
+  const handlerRef = useRef(handleNewEmergencyRequest);
+  useEffect(() => { handlerRef.current = handleNewEmergencyRequest; }, [handleNewEmergencyRequest]);
+  const liveRequestsRef = useRef<Record<string, any>[]>([]);
+
+  // An approved nurse who takes emergencies gets a pop-up for every new live request.
   useEffect(() => {
-    if (!isApprovedNurse || !nurseId) {
-      console.log('Not an approved nurse or no nurseId, skipping emergency notifications');
-      return;
-    }
-
-    console.log('Setting up emergency request notifications for nurse:', nurseId);
-
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-    
-    try {
-      channel = supabase
-        .channel('nurse-emergency-notifications')
-        .on(
-          'postgres_changes',
-          {
-            event: 'INSERT',
-            schema: 'public',
-            table: 'emergency_nursing_requests',
-          },
-          (payload) => {
-            try {
-              handleNewEmergencyRequest(payload.new);
-            } catch (err) {
-              console.error('Error handling emergency request:', err);
-            }
-          }
-        )
-        .subscribe((status) => {
-          console.log('Notification channel status:', status);
-        });
-    } catch (err) {
-      console.error('Failed to setup notification channel:', err);
-    }
-
-    return () => {
-      if (channel) {
+    if (!isApprovedNurse || !nurseId || !myNurse?.emergency_available) return;
+    return watchLiveRequests((rows, added) => {
+      liveRequestsRef.current = rows;
+      added.forEach((request) => {
         try {
-          supabase.removeChannel(channel);
+          handlerRef.current(request);
         } catch (err) {
-          console.error('Error removing channel:', err);
+          console.error('Error handling emergency request:', err);
         }
-      }
-    };
-  }, [isApprovedNurse, nurseId, nurseLocation, nurseRadius, permission, handleNewEmergencyRequest]);
+      });
+      // A request that was taken or cancelled no longer waits in the queue.
+      setPendingNotifications((prev) => prev.filter((n) => rows.some((row) => row.id === n.id)));
+    });
+  }, [isApprovedNurse, nurseId, myNurse?.emergency_available]);
 
   // Listen for service worker messages (notification clicks from background)
   useEffect(() => {
-    const handleServiceWorkerMessage = async (event: MessageEvent) => {
+    const handleServiceWorkerMessage = (event: MessageEvent) => {
       if (event.data?.type === 'NOTIFICATION_CLICKED' && event.data?.data?.requestId) {
-        const { data: request } = await supabase
-          .from('emergency_nursing_requests')
-          .select('*')
-          .eq('id', event.data.data.requestId)
-          .eq('status', 'live')
-          .single();
-        
-        if (request) {
-          handleNewEmergencyRequest(request);
-        }
+        const request = liveRequestsRef.current.find((row) => row.id === event.data.data.requestId);
+        if (request) handlerRef.current(request);
       }
     };
 
@@ -348,89 +304,72 @@ export const NotificationProvider = ({ children }: NotificationProviderProps) =>
         navigator.serviceWorker.removeEventListener('message', handleServiceWorkerMessage);
       }
     };
-  }, [handleNewEmergencyRequest]);
+  }, []);
 
-  // === Counter-offer flash subscriptions ===
-  // Nurse side: my offer was countered by patient (patient_counter_price set, status='countered')
+  // === Offer pop-ups ===
+  // Nurse side: the patient countered my offer, or accepted it.
   useEffect(() => {
-    if (!isApprovedNurse || !nurseId) return;
-    const channel = supabase
-      .channel(`nurse-counter-flash-${nurseId}`)
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'nurse_offers', filter: `nurse_id=eq.${nurseId}` },
-        async (payload: any) => {
-          const n = payload.new, o = payload.old;
-          if (!n) return;
-          // Patient just set/changed a counter price
-          const counterChanged = n.patient_counter_price && n.patient_counter_price !== o?.patient_counter_price;
-          if (!counterChanged || n.status !== 'countered') return;
-          // Look up patient name
-          const { data: req } = await supabase
-            .from('emergency_nursing_requests')
-            .select('patient_name')
-            .eq('id', n.request_id)
-            .maybeSingle();
+    if (!isApprovedNurse || !nurseId || !user) return;
+    return watchNurseOffers(user.id, (_rows, changes) => {
+      for (const { row: n, before: o, type } of changes) {
+        if (type !== 'modified') continue;
+        if (n.status === 'accepted' && o?.status !== 'accepted') {
           playBeep();
-          setCounterFlash({
-            offerId: n.id,
-            requestId: n.request_id,
-            role: 'nurse',
-            counterpartyName: req?.patient_name || 'Patient',
-            myCurrentPrice: n.offered_price,
-            theirCounterPrice: n.patient_counter_price,
-            etaMinutes: n.eta_minutes,
+          toast.success('🎉 Your offer was accepted! The patient is waiting for you.', {
+            duration: 15000,
+            action: { label: 'Go to Job', onClick: () => navigate(`/nurse-active-job/${n.request_id}`) },
           });
+          continue;
         }
-      )
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [isApprovedNurse, nurseId, playBeep]);
+        const counterChanged = n.patient_counter_price && n.patient_counter_price !== o?.patient_counter_price;
+        if (!counterChanged || n.status !== 'countered') continue;
+        playBeep();
+        setCounterFlash({
+          offer: n,
+          offerId: n.id,
+          requestId: n.request_id,
+          role: 'nurse',
+          counterpartyName: n.patient_name || 'Patient',
+          myCurrentPrice: n.offered_price,
+          theirCounterPrice: n.patient_counter_price,
+          etaMinutes: n.eta_minutes,
+        });
+      }
+    });
+  }, [isApprovedNurse, nurseId, user, playBeep, navigate]);
 
-  // Patient side: nurse responded to my counter (counter cleared OR price changed back to pending after countered)
+  // Patient side: a nurse sent a new offer, or answered my counter offer with a new price.
   useEffect(() => {
     if (!user) return;
-    const channel = supabase
-      .channel(`patient-counter-flash-${user.id}`)
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'nurse_offers' },
-        async (payload: any) => {
-          const n = payload.new, o = payload.old;
-          if (!n) return;
-          // Did nurse send a new price after our counter? (status went countered -> pending and offered_price changed)
-          const nurseResponded =
-            o?.status === 'countered' &&
-            n.status === 'pending' &&
-            n.offered_price !== o.offered_price;
-          if (!nurseResponded) return;
-          // Verify the request belongs to current patient
-          const { data: req } = await supabase
-            .from('emergency_nursing_requests')
-            .select('patient_id, patient_name')
-            .eq('id', n.request_id)
-            .maybeSingle();
-          if (!req || req.patient_id !== user.id) return;
-          const { data: nurseRow } = await supabase
-            .from('nurses')
-            .select('full_name')
-            .eq('id', n.nurse_id)
-            .maybeSingle();
+    return watchPatientOffers(user.id, (_rows, changes) => {
+      for (const { row: n, before: o, type } of changes) {
+        const onRequestPage = window.location.pathname === `/emergency-request/${n.request_id}`;
+        if (type === 'added' && n.status === 'pending') {
           playBeep();
-          setCounterFlash({
-            offerId: n.id,
-            requestId: n.request_id,
-            role: 'patient',
-            counterpartyName: nurseRow?.full_name || 'Nurse',
-            myCurrentPrice: o?.patient_counter_price || o?.offered_price || 0,
-            theirCounterPrice: n.offered_price,
-            etaMinutes: n.eta_minutes,
-          });
+          if (!onRequestPage) {
+            toast.success(`${n.nurse_name || 'A nurse'} sent an offer: PKR ${Number(n.offered_price).toLocaleString()}`, {
+              duration: 15000,
+              action: { label: 'View Offers', onClick: () => navigate(`/emergency-request/${n.request_id}`) },
+            });
+          }
+          continue;
         }
-      )
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [user, playBeep]);
+        const nurseResponded = type === 'modified' && o?.status === 'countered' && n.status === 'pending';
+        if (!nurseResponded) continue;
+        playBeep();
+        setCounterFlash({
+          offer: n,
+          offerId: n.id,
+          requestId: n.request_id,
+          role: 'patient',
+          counterpartyName: n.nurse_name || 'Nurse',
+          myCurrentPrice: o?.patient_counter_price || o?.offered_price || 0,
+          theirCounterPrice: n.offered_price,
+          etaMinutes: n.eta_minutes,
+        });
+      }
+    });
+  }, [user, playBeep, navigate]);
 
 
   // Combined permission request that also enables FCM
@@ -493,6 +432,8 @@ export const NotificationProvider = ({ children }: NotificationProviderProps) =>
             distance={currentNotification.distance}
             patientOfferPrice={currentNotification.patientOfferPrice}
             nurseId={nurseId}
+            request={liveRequestsRef.current.find((row) => row.id === currentNotification.id) ?? null}
+            nurse={myNurse}
             onDismiss={() => safelyDismissNotification(currentNotification.id)}
             onAccepted={() => safelyDismissNotification(currentNotification.id)}
             autoHideSeconds={45}

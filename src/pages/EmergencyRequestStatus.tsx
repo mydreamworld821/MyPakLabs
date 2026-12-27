@@ -1,6 +1,10 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  acceptOffer, cancelRequest, counterOffer as counterOffer_, priceFrom, rateRequest,
+  watchRequest, watchRequestOffers, watchTracking,
+} from "@/lib/emergencyStore";
 import { useAuth } from "@/contexts/AuthContext";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
@@ -36,7 +40,9 @@ import {
 
 interface NurseOffer {
   id: string;
+  request_id: string;
   nurse_id: string;
+  nurse_user_id?: string | null;
   offered_price: number;
   eta_minutes: number;
   message: string | null;
@@ -111,6 +117,36 @@ const SERVICES_MAP: Record<string, string> = {
   post_surgical: "Post-Surgical Care",
 };
 
+/** Each offer carries the nurse's details; offers saved before that are completed from the nurse directory. */
+const withNurseDetails = async (rows: any[]): Promise<NurseOffer[]> => {
+  const missing = [...new Set(rows.filter((r) => !r.nurse_name).map((r) => r.nurse_id).filter(Boolean))];
+  const directory = new Map<string, any>();
+  if (missing.length > 0) {
+    const { data } = await supabase
+      .from("public_nurses")
+      .select("id, full_name, photo_url, qualification, experience_years, rating, review_count, services_offered")
+      .in("id", missing);
+    (data ?? []).forEach((nurse: any) => directory.set(nurse.id, nurse));
+  }
+  return rows.map((row) => {
+    const listed = directory.get(row.nurse_id);
+    return {
+      ...row,
+      nurse: {
+        id: row.nurse_id,
+        full_name: row.nurse_name ?? listed?.full_name ?? "Nurse",
+        photo_url: row.nurse_photo_url ?? listed?.photo_url ?? null,
+        qualification: row.nurse_qualification ?? listed?.qualification ?? "",
+        experience_years: row.nurse_experience_years ?? listed?.experience_years ?? null,
+        rating: row.nurse_rating ?? listed?.rating ?? null,
+        review_count: row.nurse_review_count ?? listed?.review_count ?? null,
+        phone: row.nurse_phone ?? null,
+        services_offered: listed?.services_offered ?? [],
+      },
+    } as NurseOffer;
+  });
+};
+
 export default function EmergencyRequestStatus() {
   const { id } = useParams();
   const { user } = useAuth();
@@ -130,154 +166,36 @@ export default function EmergencyRequestStatus() {
   const [review, setReview] = useState("");
   const [tip, setTip] = useState("");
 
+  // Everything on this screen follows the saved request live: the request, the offers and the nurse's position.
   useEffect(() => {
     if (!id || !user) return;
-    
-    fetchRequest();
-    fetchOffers();
 
-    // Subscribe to real-time updates
-    const requestChannel = supabase
-      .channel(`request-${id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'emergency_nursing_requests',
-          filter: `id=eq.${id}`,
-        },
-        (payload) => {
-          if (payload.new) {
-            const next = payload.new as EmergencyRequest;
-            setRequest(next);
-            if (next.status === "accepted" || next.status === "in_progress") {
-              fetchTracking();
-            }
-          }
-        }
-      )
-      .subscribe();
-
-    const offersChannel = supabase
-      .channel(`offers-${id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'nurse_offers',
-          filter: `request_id=eq.${id}`,
-        },
-        () => {
-          fetchOffers();
-        }
-      )
-      .subscribe();
-
-    const trackingChannel = supabase
-      .channel(`tracking-${id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'nurse_emergency_tracking',
-          filter: `request_id=eq.${id}`,
-        },
-        () => {
-          // Always re-fetch fresh row from DB so patient & nurse stay in sync
-          fetchTracking();
-        }
-      )
-      .subscribe();
+    const stopRequest = watchRequest(id, (row) => {
+      setRequest(row as EmergencyRequest | null);
+      setLoading(false);
+    });
+    let latest = 0;
+    const stopOffers = watchRequestOffers(id, user.id, async (rows) => {
+      const turn = ++latest;
+      const shaped = await withNurseDetails(rows);
+      if (turn === latest) setOffers(shaped);
+    });
+    const stopTracking = watchTracking(id, (row) => setTracking(row as Tracking | null));
 
     return () => {
-      supabase.removeChannel(requestChannel);
-      supabase.removeChannel(offersChannel);
-      supabase.removeChannel(trackingChannel);
+      stopRequest();
+      stopOffers();
+      stopTracking();
     };
   }, [id, user]);
 
-  const fetchRequest = async () => {
-    const { data, error } = await supabase
-      .from("emergency_nursing_requests")
-      .select("*")
-      .eq("id", id)
-      .maybeSingle();
-
-    if (data) {
-      setRequest(data);
-      
-      if (data.status === "accepted" || data.status === "in_progress") {
-        fetchTracking();
-      }
-    }
-    setLoading(false);
-  };
-
-  const fetchOffers = async () => {
-    const { data } = await supabase
-      .from("nurse_offers")
-      .select(`
-        *,
-        nurse:nurses(id, full_name, photo_url, qualification, experience_years, rating, review_count, phone, services_offered)
-      `)
-      .eq("request_id", id)
-      .order("created_at", { ascending: false });
-
-    if (data) {
-      setOffers(data as NurseOffer[]);
-    }
-  };
-
-  const fetchTracking = async () => {
-    const { data } = await supabase
-      .from("nurse_emergency_tracking")
-      .select("*")
-      .eq("request_id", id)
-      .maybeSingle();
-
-    if (data) {
-      setTracking(data);
-    }
-  };
-
   const handleAcceptOffer = async (offer: NurseOffer) => {
     setAcceptingOffer(offer.id);
+    const { error } = await acceptOffer(id!, offer, offers);
+    setAcceptingOffer(null);
 
-    // Update offer status
-    const { error: offerError } = await supabase
-      .from("nurse_offers")
-      .update({ status: "accepted" })
-      .eq("id", offer.id);
-
-    if (offerError) {
-      toast({ title: "Error", description: "Failed to accept offer", variant: "destructive" });
-      setAcceptingOffer(null);
-      return;
-    }
-
-    // Reject other offers
-    await supabase
-      .from("nurse_offers")
-      .update({ status: "rejected" })
-      .eq("request_id", id)
-      .neq("id", offer.id);
-
-    // Update request status
-    const { error: requestError } = await supabase
-      .from("emergency_nursing_requests")
-      .update({
-        status: "accepted",
-        accepted_offer_id: offer.id,
-        accepted_nurse_id: offer.nurse_id,
-      })
-      .eq("id", id);
-
-    if (requestError) {
-      toast({ title: "Error", description: "Failed to update request", variant: "destructive" });
-      setAcceptingOffer(null);
+    if (error) {
+      toast({ title: "Error", description: error.message || "Failed to accept offer", variant: "destructive" });
       return;
     }
 
@@ -285,56 +203,39 @@ export default function EmergencyRequestStatus() {
       title: "Offer Accepted! 🎉",
       description: `${offer.nurse.full_name} is on the way. ETA: ${offer.eta_minutes} minutes`,
     });
-
-    setAcceptingOffer(null);
-    fetchRequest();
   };
 
   const handleSubmitCounterOffer = async () => {
-    if (!counterOffer || !counterPrice) {
+    const price = priceFrom(counterPrice);
+    if (!counterOffer || !price) {
       toast({ title: "Error", description: "Please enter your counter price", variant: "destructive" });
       return;
     }
 
     setSubmittingCounter(true);
-
-    const { error } = await supabase
-      .from("nurse_offers")
-      .update({
-        patient_counter_price: parseInt(counterPrice),
-        status: "countered" as any,
-      })
-      .eq("id", counterOffer.id);
-
+    const { error } = await counterOffer_(counterOffer, price);
     setSubmittingCounter(false);
 
     if (error) {
-      toast({ title: "Error", description: "Failed to send counter offer", variant: "destructive" });
+      toast({ title: "Error", description: error.message || "Failed to send counter offer", variant: "destructive" });
       return;
     }
 
     toast({
       title: "Counter Offer Sent! 💰",
-      description: `Your counter of PKR ${parseInt(counterPrice).toLocaleString()} has been sent to ${counterOffer.nurse.full_name}`,
+      description: `Your counter of PKR ${price.toLocaleString()} has been sent to ${counterOffer.nurse.full_name}`,
     });
 
     setCounterDialogOpen(false);
     setCounterOffer(null);
     setCounterPrice("");
-    fetchOffers();
   };
 
   const handleCancelRequest = async () => {
-    const { error } = await supabase
-      .from("emergency_nursing_requests")
-      .update({
-        status: "cancelled",
-        cancelled_at: new Date().toISOString(),
-      })
-      .eq("id", id);
+    const { error } = await cancelRequest(id!);
 
     if (error) {
-      toast({ title: "Error", description: "Failed to cancel request", variant: "destructive" });
+      toast({ title: "Error", description: error.message || "Failed to cancel request", variant: "destructive" });
       return;
     }
 
@@ -344,17 +245,10 @@ export default function EmergencyRequestStatus() {
   };
 
   const handleSubmitRating = async () => {
-    const { error } = await supabase
-      .from("emergency_nursing_requests")
-      .update({
-        patient_rating: rating,
-        patient_review: review,
-        tip_amount: tip ? parseInt(tip) : null,
-      })
-      .eq("id", id);
+    const { error } = await rateRequest(id!, rating, review, priceFrom(tip));
 
     if (error) {
-      toast({ title: "Error", description: "Failed to submit rating", variant: "destructive" });
+      toast({ title: "Error", description: error.message || "Failed to submit rating", variant: "destructive" });
       return;
     }
 
@@ -609,9 +503,6 @@ export default function EmergencyRequestStatus() {
                 <Sparkles className="w-5 h-5 text-yellow-500" />
                 Nurse Offers ({offers.filter(o => o.status === "pending" || o.status === "countered").length})
               </h2>
-              <Button variant="ghost" size="sm" onClick={fetchOffers}>
-                <RefreshCw className="w-4 h-4 mr-1" /> Refresh
-              </Button>
             </div>
 
             {offers.filter(o => o.status === "pending" || o.status === "countered").length === 0 ? (

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { useMyNurse } from "@/hooks/useApprovedNurse";
+import { readOffer, saveTracking, setJobStatus, watchRequest, watchTracking } from "@/lib/emergencyStore";
 import { useAuth } from "@/contexts/AuthContext";
 import { useGeolocation } from "@/hooks/useGeolocation";
 import Navbar from "@/components/layout/Navbar";
@@ -65,161 +66,85 @@ const SERVICES_MAP: Record<string, string> = {
 
 export default function NurseActiveJob() {
   const { id } = useParams();
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [job, setJob] = useState<JobDetails | null>(null);
   const [tracking, setTracking] = useState<TrackingStatus | null>(null);
+  const [trackingLoaded, setTrackingLoaded] = useState(false);
+  const [requestRow, setRequestRow] = useState<Record<string, any> | null>(null);
   const [nurseId, setNurseId] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
   const [isTrackingLocation, setIsTrackingLocation] = useState(false);
   const [watchId, setWatchId] = useState<string | number | null>(null);
   const { getCurrentPosition, watchPosition, clearWatch } = useGeolocation();
 
+  const { nurse: myNurse } = useMyNurse();
+
   useEffect(() => {
+    if (authLoading) return;
     if (!user) {
       navigate("/auth");
       return;
     }
-    
-    fetchNurseId();
-  }, [user]);
+    if (myNurse?.id) setNurseId(myNurse.id);
+  }, [user, myNurse, authLoading]);
 
+  // The job and the visit steps follow the saved records live.
   useEffect(() => {
-    if (!nurseId) return;
-    fetchJobDetails();
+    if (!nurseId || !id || !user) return;
+    let active = true;
 
-    // Subscribe to updates
-    const channel = supabase
-      .channel(`job-${id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'emergency_nursing_requests',
-          filter: `id=eq.${id}`,
-        },
-        () => fetchJobDetails()
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'nurse_emergency_tracking',
-          filter: `request_id=eq.${id}`,
-        },
-        () => fetchTrackingData()
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [nurseId, id]);
-
-  // Fetch tracking after job is loaded - this creates tracking record if needed
-  useEffect(() => {
-    if (job && nurseId) {
-      fetchTracking();
-    }
-  }, [job, nurseId]);
-
-  // Simple fetch for realtime updates (doesn't create)
-  const fetchTrackingData = async () => {
-    if (!nurseId) return;
-    
-    const { data } = await supabase
-      .from("nurse_emergency_tracking")
-      .select("status, arrived_at, service_started_at")
-      .eq("request_id", id)
-      .eq("nurse_id", nurseId)
-      .maybeSingle();
-
-    if (data) setTracking(data);
-  };
-
-  const fetchNurseId = async () => {
-    const { data } = await supabase
-      .from("nurses")
-      .select("id")
-      .eq("firebase_uid", user?.id)
-      .maybeSingle();
-
-    if (data) {
-      setNurseId(data.id);
-    }
-  };
-
-  const fetchJobDetails = async () => {
-    const { data: requestData } = await supabase
-      .from("emergency_nursing_requests")
-      .select("*")
-      .eq("id", id)
-      .maybeSingle();
-
-    if (requestData && nurseId) {
-      const { data: offerData } = await supabase
-        .from("nurse_offers")
-        .select("offered_price, eta_minutes")
-        .eq("request_id", id)
-        .eq("nurse_id", nurseId)
-        .eq("status", "accepted")
-        .maybeSingle();
-
-      if (offerData) {
-        setJob({
-          id: requestData.id,
-          patient_name: requestData.patient_name,
-          patient_phone: requestData.patient_phone,
-          location_lat: requestData.location_lat,
-          location_lng: requestData.location_lng,
-          location_address: requestData.location_address,
-          house_address: requestData.house_address,
-          city: requestData.city,
-          services_needed: requestData.services_needed,
-          urgency: requestData.urgency,
-          notes: requestData.notes,
-          status: requestData.status,
-          created_at: requestData.created_at,
-          offer: offerData,
-        });
-      }
-    }
-    setLoading(false);
-  };
-
-  const fetchTracking = async () => {
-    if (!nurseId) return;
-    
-    const { data } = await supabase
-      .from("nurse_emergency_tracking")
-      .select("status, arrived_at, service_started_at")
-      .eq("request_id", id)
-      .eq("nurse_id", nurseId)
-      .maybeSingle();
-
-    // If no tracking record exists yet, create one with initial status
-    if (!data && job) {
-      const { error } = await supabase
-        .from("nurse_emergency_tracking")
-        .insert({
-          request_id: id,
-          nurse_id: nurseId,
-          current_lat: job.location_lat,
-          current_lng: job.location_lng,
-          status: "on_way",
-        });
-      
-      if (!error) {
-        setTracking({ status: "on_way", arrived_at: null, service_started_at: null });
+    const stopRequest = watchRequest(id, async (row) => {
+      // Only the nurse the patient chose may open the job.
+      if (!row || row.accepted_nurse_user_id !== user.id) {
+        if (active) { setJob(null); setLoading(false); }
         return;
       }
-    }
+      setRequestRow(row);
+      const offer = row.accepted_offer_id ? await readOffer(row.accepted_offer_id) : null;
+      if (!active) return;
+      setJob({
+        id: row.id,
+        patient_name: row.patient_name,
+        patient_phone: row.patient_phone,
+        location_lat: row.location_lat,
+        location_lng: row.location_lng,
+        location_address: row.location_address,
+        house_address: row.house_address,
+        city: row.city,
+        services_needed: row.services_needed ?? [],
+        urgency: row.urgency,
+        notes: row.notes,
+        status: row.status,
+        created_at: row.created_at,
+        offer: { offered_price: offer?.offered_price ?? 0, eta_minutes: offer?.eta_minutes ?? 0 },
+      });
+      setLoading(false);
+    });
+    const stopTracking = watchTracking(id, (row) => {
+      setTrackingLoaded(true);
+      setTracking(row as TrackingStatus | null);
+    });
 
-    setTracking(data);
-  };
+    return () => {
+      active = false;
+      stopRequest();
+      stopTracking();
+    };
+  }, [nurseId, id, user]);
+
+  const saveStep = (patch: Record<string, unknown>) =>
+    requestRow && nurseId && user
+      ? saveTracking(requestRow, nurseId, user.id, patch)
+      : Promise.resolve({ error: new Error("The job is still loading. Please try again.") });
+
+  // The first time the nurse opens the job, the patient sees "on the way".
+  useEffect(() => {
+    if (!job || !requestRow || !trackingLoaded || tracking) return;
+    if (!["accepted", "in_progress"].includes(job.status)) return;
+    void saveStep({ current_lat: job.location_lat, current_lng: job.location_lng, status: "on_way" });
+  }, [job, requestRow, trackingLoaded, tracking]);
 
   // Start continuous location tracking
   const startLocationTracking = async () => {
@@ -233,28 +158,13 @@ export default function NurseActiveJob() {
     // Initial position update
     const position = await getCurrentPosition();
     if (position) {
-      await supabase
-        .from("nurse_emergency_tracking")
-        .upsert({
-          request_id: id,
-          nurse_id: nurseId,
-          current_lat: position.latitude,
-          current_lng: position.longitude,
-        }, { onConflict: "request_id,nurse_id" });
+      await saveStep({ current_lat: position.latitude, current_lng: position.longitude });
     }
 
     // Continuous tracking
     const wId = await watchPosition(
       async (pos) => {
-        console.log("Location update:", pos.latitude, pos.longitude);
-        await supabase
-          .from("nurse_emergency_tracking")
-          .upsert({
-            request_id: id,
-            nurse_id: nurseId,
-            current_lat: pos.latitude,
-            current_lng: pos.longitude,
-          }, { onConflict: "request_id,nurse_id" });
+        await saveStep({ current_lat: pos.latitude, current_lng: pos.longitude });
       },
       (error) => console.error("Watch error:", error)
     );
@@ -280,20 +190,9 @@ export default function NurseActiveJob() {
   }, [watchId, clearWatch]);
 
   const updateLocation = async () => {
-    if (!nurseId) return;
-
     const position = await getCurrentPosition();
     if (position) {
-      await supabase
-        .from("nurse_emergency_tracking")
-        .upsert({
-          request_id: id,
-          nurse_id: nurseId,
-          current_lat: position.latitude,
-          current_lng: position.longitude,
-        }, {
-          onConflict: "request_id,nurse_id"
-        });
+      await saveStep({ current_lat: position.latitude, current_lng: position.longitude });
     }
   };
 
@@ -301,11 +200,7 @@ export default function NurseActiveJob() {
     if (!nurseId) return;
     setUpdating(true);
 
-    const updateData: any = {
-      request_id: id,
-      nurse_id: nurseId,
-      status: newStatus,
-    };
+    const updateData: any = { status: newStatus };
 
     if (newStatus === "arrived") {
       updateData.arrived_at = new Date().toISOString();
@@ -319,44 +214,29 @@ export default function NurseActiveJob() {
       if (position) {
         updateData.current_lat = position.latitude;
         updateData.current_lng = position.longitude;
-      } else if (job) {
-        updateData.current_lat = job.location_lat;
-        updateData.current_lng = job.location_lng;
       }
     } catch (e) {
       console.warn("Location unavailable, proceeding without GPS", e);
-      if (job) {
-        updateData.current_lat = job.location_lat;
-        updateData.current_lng = job.location_lng;
-      }
     }
 
-    const { error } = await supabase
-      .from("nurse_emergency_tracking")
-      .upsert(updateData, { onConflict: "request_id,nurse_id" });
+    const { error } = await saveStep(updateData);
 
     if (error) {
       setUpdating(false);
-      console.error("Tracking update error:", error);
       toast({ title: "Error", description: error.message || "Failed to update status", variant: "destructive" });
       return;
     }
 
-    if (newStatus === "in_service") {
-      const { error: reqErr } = await supabase
-        .from("emergency_nursing_requests")
-        .update({ status: "in_progress" })
-        .eq("id", id);
-      if (reqErr) console.error("Request status update error:", reqErr);
+    if (newStatus === "in_service" && job?.status === "accepted") {
+      const started = await setJobStatus(id!, "in_progress");
+      if (started.error) {
+        setUpdating(false);
+        toast({ title: "Error", description: started.error.message, variant: "destructive" });
+        return;
+      }
     }
 
     setUpdating(false);
-    setTracking((prev) => ({
-      status: newStatus,
-      arrived_at: newStatus === "arrived" ? updateData.arrived_at : prev?.arrived_at ?? null,
-      service_started_at: newStatus === "in_service" ? updateData.service_started_at : prev?.service_started_at ?? null,
-    }));
-    fetchTracking();
     toast({ title: `Status updated: ${newStatus.replace("_", " ").toUpperCase()}` });
   };
 
@@ -365,21 +245,9 @@ export default function NurseActiveJob() {
     setUpdating(true);
 
     try {
-      // Update emergency request status
-      await supabase
-        .from("emergency_nursing_requests")
-        .update({
-          status: "completed",
-          completed_at: new Date().toISOString(),
-        })
-        .eq("id", id);
-
-      // Update tracking status
-      await supabase
-        .from("nurse_emergency_tracking")
-        .update({ status: "completed" })
-        .eq("request_id", id)
-        .eq("nurse_id", nurseId);
+      const done = await setJobStatus(id!, "completed");
+      if (done.error) throw done.error;
+      await saveStep({ status: "completed" });
 
       // Earnings for an emergency job are recorded by staff, never by the nurse.
 

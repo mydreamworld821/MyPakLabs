@@ -1,4 +1,4 @@
-// Rules for files attached to a doctor, nurse or pharmacy application.
+// Rules for files a person attaches to their own doctor, nurse or pharmacy record.
 const BUCKET = "mypaklabs-4e035.firebasestorage.app";
 const SAFE_UID = /^[A-Za-z0-9_-]{1,128}$/;
 

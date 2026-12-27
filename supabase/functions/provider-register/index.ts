@@ -5,7 +5,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { authenticate, isUuid } from "../_shared/caller.ts";
-import { ownsDocument, ownsPicture } from "./rules.ts";
+import { ownsDocument, ownsPicture } from "../_shared/ownedFiles.ts";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const optional = (max: number) => z.string().trim().max(max).nullish().transform((value) => value || null);

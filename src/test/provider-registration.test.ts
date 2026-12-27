@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ownsDocument, ownsPicture } from "../../supabase/functions/provider-register/rules";
+import { ownsDocument, ownsPicture } from "../../supabase/functions/_shared/ownedFiles";
 
 const uid = "AbC123xyz";
 const base = "https://firebasestorage.googleapis.com/v0/b/mypaklabs-4e035.firebasestorage.app/o/";

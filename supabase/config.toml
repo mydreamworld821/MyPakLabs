@@ -28,3 +28,9 @@ verify_jwt = false
 
 [functions.provider-register]
 verify_jwt = false
+
+[functions.provider-photo]
+verify_jwt = false
+
+[functions.reverse-geocode]
+verify_jwt = false

@@ -6,6 +6,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { authenticate, isUuid } from "../_shared/caller.ts";
 import { ownsDocument, ownsPicture } from "../_shared/ownedFiles.ts";
+import { adminRecipients, queueAndSend, type EmailEvent } from "../_shared/registration-emails/outbox.ts";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const optional = (max: number) => z.string().trim().max(max).nullish().transform((value) => value || null);
@@ -67,6 +68,13 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("doctor"), data: Doctor, hospitals }),
   z.object({ action: z.literal("nurse"), data: Nurse, hospitals }),
   z.object({ action: z.literal("pharmacy"), data: Pharmacy }),
+]);
+
+// Only these application details are copied into the emails; documents and ID numbers are left out.
+const EMAIL_FIELDS = new Set([
+  "full_name", "qualification", "experience_years", "pmc_number", "pnc_number", "clinic_name", "city", "consultation_type",
+  "consultation_fee", "phone", "services_offered", "area_of_service", "per_visit_fee", "emergency_available",
+  "name", "owner_name", "license_number", "area", "full_address", "delivery_available", "is_24_hours",
 ]);
 
 const TABLE = { doctor: "doctors", nurse: "nurses", pharmacy: "medical_stores" } as const;
@@ -167,6 +175,32 @@ Deno.serve(async (req) => {
         .map((item) => ({ ...item, [key]: saved.id }));
       const linked = await admin.from(input.action === "doctor" ? "hospital_doctors" : "nurse_hospitals").insert(links);
       if (linked.error) console.error("Hospital links were not saved:", linked.error.message);
+    }
+    // Application emails (one to the admin, one to the applicant). Saved once per application
+    // and sent after the reply, so an email problem can never fail the application.
+    try {
+      const template = `${input.action}-application` as const;
+      const details: Record<string, unknown> = {
+        ...Object.fromEntries(Object.entries(data).filter(([key]) => EMAIL_FIELDS.has(key))),
+        email: row.email, application_id: saved.id, submitted_at: new Date().toISOString(),
+      };
+      if (input.action === "doctor") {
+        const found = await admin.from("doctor_specializations").select("name").eq("id", data.specialization_id).maybeSingle();
+        details.specialization = found.data?.name ?? null;
+      }
+      const events: EmailEvent[] = [{
+        key: `${input.action}_application:${saved.id}:admin`, type: `${input.action}_application`, template,
+        audience: "admin", recipients: adminRecipients(), payload: details,
+      }];
+      if (typeof row.email === "string" && row.email) {
+        events.push({
+          key: `${input.action}_application:${saved.id}:applicant`, type: `${input.action}_application`, template,
+          audience: "user", recipients: [row.email], payload: details,
+        });
+      }
+      await queueAndSend(admin, events);
+    } catch (mailError) {
+      console.error("Application emails were not queued:", mailError instanceof Error ? mailError.message : mailError);
     }
     return json({ ok: true, id: saved.id, status: "pending" });
   } catch (error) {

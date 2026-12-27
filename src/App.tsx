@@ -49,6 +49,7 @@ import AdminLabTests from "./pages/admin/LabTests";
 import AdminOrders from "./pages/admin/Orders";
 import AdminPrescriptions from "./pages/admin/Prescriptions";
 import AdminUsers from "./pages/admin/Users";
+import AdminEmailLog from "./pages/admin/EmailLog";
 import AdminSpecializations from "./pages/admin/Specializations";
 import AdminDoctors from "./pages/admin/Doctors";
 import AdminServiceCards from "./pages/admin/ServiceCards";
@@ -199,6 +200,7 @@ const AppContent = () => {
           <Route path="/admin/specializations" element={<ProtectedRoute requireAdmin><AdminSpecializations /></ProtectedRoute>} />
           <Route path="/admin/doctors" element={<ProtectedRoute requireAdmin><AdminDoctors /></ProtectedRoute>} />
           <Route path="/admin/users" element={<ProtectedRoute requireAdmin><AdminUsers /></ProtectedRoute>} />
+          <Route path="/admin/email-log" element={<ProtectedRoute requireAdmin><AdminEmailLog /></ProtectedRoute>} />
           <Route path="/admin/service-cards" element={<ProtectedRoute requireAdmin><AdminServiceCards /></ProtectedRoute>} />
           <Route path="/admin/quick-access-services" element={<ProtectedRoute requireAdmin><AdminQuickAccessServices /></ProtectedRoute>} />
           <Route path="/admin/quick-access-layout" element={<ProtectedRoute requireAdmin><AdminQuickAccessLayout /></ProtectedRoute>} />

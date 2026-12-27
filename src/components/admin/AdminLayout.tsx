@@ -39,6 +39,7 @@ import {
   Zap,
   Wallet,
   Package,
+  Mail,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -85,6 +86,7 @@ const navItems = [
   { href: "/admin/legal-pages", label: "Legal Pages", icon: FileText },
   { href: "/admin/app-versions", label: "App Versions", icon: Zap },
   { href: "/admin/users", label: "Users", icon: Users },
+  { href: "/admin/email-log", label: "Email Log", icon: Mail },
 ];
 
 const AdminLayout = ({ children }: AdminLayoutProps) => {

@@ -843,6 +843,64 @@ export type Database = {
           },
         ]
       }
+      email_events: {
+        Row: {
+          attempts: number
+          audience: string
+          created_at: string
+          event_key: string
+          event_type: string
+          id: string
+          last_error: string | null
+          payload: NonNullable<Json>
+          provider_message_id: string | null
+          recipients: string[]
+          sender: string | null
+          sent_at: string | null
+          status: string
+          subject: string | null
+          template: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          audience: string
+          created_at?: string
+          event_key: string
+          event_type: string
+          id?: string
+          last_error?: string | null
+          payload?: NonNullable<Json>
+          provider_message_id?: string | null
+          recipients: string[]
+          sender?: string | null
+          sent_at?: string | null
+          status?: string
+          subject?: string | null
+          template: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          audience?: string
+          created_at?: string
+          event_key?: string
+          event_type?: string
+          id?: string
+          last_error?: string | null
+          payload?: NonNullable<Json>
+          provider_message_id?: string | null
+          recipients?: string[]
+          sender?: string | null
+          sent_at?: string | null
+          status?: string
+          subject?: string | null
+          template?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       emergency_nursing_requests: {
         Row: {
           accepted_nurse_id: string | null

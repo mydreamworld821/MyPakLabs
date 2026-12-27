@@ -64,6 +64,13 @@
       "when": 1798383095293,
       "tag": "0008_provider_live_switch",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798384758153,
+      "tag": "0009_email_events_outbox",
+      "breakpoints": true
     }
   ]
 }

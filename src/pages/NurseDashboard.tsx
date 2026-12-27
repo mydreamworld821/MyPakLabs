@@ -432,6 +432,8 @@ const NurseDashboard = () => {
 
       toast.success("Profile updated successfully");
       fetchNurseProfile();
+      // Emergency pop-ups follow the saved "available for emergency" choice straight away.
+      queryClient.invalidateQueries({ queryKey: ['nurse-menu-profile'] });
     } catch (error: any) {
       toast.error(error.message || "Failed to update profile");
     } finally {

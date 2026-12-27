@@ -1578,7 +1578,7 @@ const generateCustomerConfirmationHtml = (data: NotificationRequest): { subject:
                   <p style="margin: 5px 0 0; color: #1e293b; font-size: 14px;">${data.services?.join(', ') || 'N/A'}</p>
                 </div>
               </div>
-              <a href="${baseUrl}/emergency-request-status" 
+              <a href="${baseUrl}/my-bookings" 
                  style="display: block; background: ${urgencyColor}; color: white; padding: 14px 28px; border-radius: 8px; text-decoration: none; font-weight: 600; text-align: center;">
                 Track Request Status
               </a>

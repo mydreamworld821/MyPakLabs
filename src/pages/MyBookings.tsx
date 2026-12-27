@@ -1369,7 +1369,7 @@ const MyBookings = () => {
                     <Card className="text-center p-8">
                       <Siren className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
                       <p className="text-muted-foreground">No emergency nursing requests yet</p>
-                      <Button className="mt-4" onClick={() => navigate("/emergency-nursing")}>Request Emergency Nurse</Button>
+                      <Button className="mt-4" onClick={() => navigate("/emergency-nursing-request")}>Request Emergency Nurse</Button>
                     </Card>
                   ) : (
                     <Card>

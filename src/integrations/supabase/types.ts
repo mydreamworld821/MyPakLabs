@@ -1813,6 +1813,12 @@ export type Database = {
           description: string | null
           discount_percentage: number | null
           featured_order: number | null
+          home_collection_charge: number
+          home_collection_days: string[]
+          home_collection_enabled: boolean
+          home_collection_end: string
+          home_collection_slot_minutes: number
+          home_collection_start: string
           id: string
           is_active: boolean | null
           is_featured: boolean | null
@@ -1837,6 +1843,12 @@ export type Database = {
           description?: string | null
           discount_percentage?: number | null
           featured_order?: number | null
+          home_collection_charge?: number
+          home_collection_days?: string[]
+          home_collection_enabled?: boolean
+          home_collection_end?: string
+          home_collection_slot_minutes?: number
+          home_collection_start?: string
           id?: string
           is_active?: boolean | null
           is_featured?: boolean | null
@@ -1860,6 +1872,12 @@ export type Database = {
           description?: string | null
           discount_percentage?: number | null
           featured_order?: number | null
+          home_collection_charge?: number
+          home_collection_days?: string[]
+          home_collection_enabled?: boolean
+          home_collection_end?: string
+          home_collection_slot_minutes?: number
+          home_collection_start?: string
           id?: string
           is_active?: boolean | null
           is_featured?: boolean | null

@@ -8,7 +8,13 @@ const percent = (value: unknown) => (typeof value === "number" && value > 0 ? `$
 const bookingRows = (p: Payload): string[] => [
   row("Booking ID", p.unique_id), row("Lab", p.lab_name), row("Tests", p.tests),
   row("Total price", money(p.original_total)), row("Discount", percent(p.discount_percentage)),
-  row("Amount to pay", money(p.discounted_total)), row("Valid until", p.validity_date),
+  row("Sample collection", p.collection),
+  ...(p.home_collection ? [
+    row("Collection date and time", p.collection_when), row("Collection address", p.patient_address),
+    row("Tests after discount", money(p.discounted_total)),
+    row("Home collection charge", p.home_charge === 0 ? "Free" : money(p.home_charge)),
+  ] : []),
+  row("Amount to pay", money(p.amount_due ?? p.discounted_total)), row("Valid until", p.validity_date),
 ];
 
 const labRows = (p: Payload): string[] => [
@@ -29,7 +35,8 @@ export const labOrderLab = (p: Payload): Rendered => {
       body: [
         paragraph(badge("WAITING FOR YOUR CONFIRMATION")),
         paragraph("A patient has booked tests at your lab through MyPakLabs. Please open your Lab Dashboard and <strong>confirm</strong> the booking."),
-        table([row("Patient", p.patient_name), row("Patient phone", p.patient_phone), ...bookingRows(p)]),
+        table([row("Patient", p.patient_name), row("Patient phone", p.patient_phone),
+          row("Age and gender", p.patient_details), row("Location on Google Maps", p.map_link), ...bookingRows(p)]),
         button("Open Lab Dashboard", `${SITE}/lab-dashboard`),
       ].join(""),
     }),
@@ -66,7 +73,9 @@ export const labOrderConfirmed = (p: Payload): Rendered => {
       body: [
         paragraph(`Dear ${e(p.patient_name || "Patient")},`),
         paragraph(badge("CONFIRMED", "#166534", "#dcfce7")),
-        paragraph("The lab has <strong>confirmed</strong> your booking. Visit any branch below and show your Booking ID to get your discount."),
+        paragraph(p.home_collection
+          ? "The lab has <strong>confirmed</strong> your home sample collection. The lab's team will come to your address at the date and time below. Please keep your phone on."
+          : "The lab has <strong>confirmed</strong> your booking. Visit any branch below and show your Booking ID to get your discount."),
         table(bookingRows(p)),
         `<h2 style="margin:20px 0 0;color:#0b3b5a;font-size:16px;">Lab details and address</h2>`,
         table(labRows(p)),

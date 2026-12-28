@@ -275,20 +275,6 @@ const NurseDetail = () => {
     }
   };
 
-  const handleCall = () => {
-    if (nurse?.phone) {
-      window.location.href = `tel:${nurse.phone}`;
-    }
-  };
-
-  const handleWhatsApp = () => {
-    if (nurse?.whatsapp_number || nurse?.phone) {
-      const number = (nurse.whatsapp_number || nurse.phone).replace(/[^0-9]/g, "");
-      const formattedNumber = number.startsWith("0") ? "92" + number.slice(1) : number;
-      window.open(`https://wa.me/${formattedNumber}?text=Hi, I found your profile on MyPakLabs and would like to book a home nursing visit.`, "_blank");
-    }
-  };
-
   const handleSubmitBooking = async () => {
     if (!nurse) return;
 
@@ -817,22 +803,6 @@ const NurseDetail = () => {
                       >
                         <CalendarPlus className="w-4 h-4 mr-2" />
                         Book Home Visit
-                      </Button>
-                      <Button 
-                        variant="outline"
-                        className="w-full" 
-                        onClick={handleCall}
-                      >
-                        <Phone className="w-4 h-4 mr-2" />
-                        Call Now
-                      </Button>
-                      <Button 
-                        variant="outline" 
-                        className="w-full border-green-600 text-green-600 hover:bg-green-50"
-                        onClick={handleWhatsApp}
-                      >
-                        <MessageCircle className="w-4 h-4 mr-2" />
-                        WhatsApp
                       </Button>
                     </div>
                   )}

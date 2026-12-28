@@ -18,6 +18,14 @@ export const orderEmailPlan = (input: {
 const line = (value: unknown, max = 200): string => (typeof value === "string" ? value.trim().slice(0, max) : "");
 const amount = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
 
+/** "14:30" shown as "2:30 PM". */
+export const clockLabel = (time: string): string => {
+  const match = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!match) return time;
+  const hours = Number(match[1]);
+  return `${hours % 12 || 12}:${match[2]} ${hours < 12 ? "AM" : "PM"}`;
+};
+
 /** The details every lab booking email shows, taken from the saved booking and the lab's record. */
 export const orderPayload = (id: string, order: Record<string, unknown>, lab: Record<string, unknown>) => {
   const tests = (Array.isArray(order.tests) ? order.tests : [])
@@ -29,7 +37,24 @@ export const orderPayload = (id: string, order: Record<string, unknown>, lab: Re
       line: [line(branch.address, 300), line(branch.phone, 40), line(branch.timing, 80)].filter(Boolean).join(" · "),
     };
   }).filter((branch) => branch.line);
+  const home = order.collection_type === "home";
+  const charge = home ? Math.max(0, amount(order.home_collection_charge) ?? 0) : 0;
+  const tests_total = amount(order.discounted_total);
+  const lat = amount(order.patient_lat);
+  const lng = amount(order.patient_lng);
+  const address = line(order.patient_address, 400);
   return {
+    // How the sample is given: at the lab, or collected at the patient's home at a booked time.
+    collection: home ? "Home sample collection" : "Visit the lab",
+    home_collection: home,
+    collection_when: home ? [line(order.collection_date, 10), clockLabel(line(order.collection_time, 5))].filter(Boolean).join(" at ") : "",
+    patient_details: home ? [amount(order.patient_age) != null ? `${amount(order.patient_age)} years` : "", line(order.patient_gender, 20)].filter(Boolean).join(", ") : "",
+    patient_address: home ? address : "",
+    map_link: !home ? "" : lat != null && lng != null
+      ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
+      : address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}` : "",
+    home_charge: home ? charge : null,
+    amount_due: tests_total == null ? null : tests_total + charge,
     order_id: id,
     unique_id: line(order.unique_id, 40),
     patient_name: line(order.patient_name, 120),

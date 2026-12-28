@@ -1020,18 +1020,6 @@ const DoctorDetail = () => {
                     </Button>
                   </div>
 
-                  {/* Contact */}
-                  {(selectedLocation?.contact_phone || doctor.phone) && (
-                    <div className="pt-4 border-t">
-                      <a 
-                        href={`tel:${selectedLocation?.contact_phone || doctor.phone}`}
-                        className="flex items-center justify-center gap-2 text-xs text-primary hover:underline"
-                      >
-                        <Phone className="w-3 h-3" />
-                        Call: {selectedLocation?.contact_phone || doctor.phone}
-                      </a>
-                    </div>
-                  )}
                 </CardContent>
               </Card>
             </div>

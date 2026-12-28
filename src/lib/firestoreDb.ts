@@ -203,8 +203,8 @@ class Builder implements PromiseLike<Result<any>> {
 
       const patch: Row = { ...clean(this.payload as Row), updated_at: new Date().toISOString() };
       for (const id of ids) await updateDoc(doc(db, this.table, id), patch);
-      // A cancelled doctor or nurse booking gives its time back to other patients.
-      if (patch.status === "cancelled" && (this.table === "appointments" || this.table === "nurse_bookings")) {
+      // A cancelled doctor, nurse or home sample collection booking gives its time back to other patients.
+      if (patch.status === "cancelled" && ["appointments", "nurse_bookings", "orders"].includes(this.table)) {
         const { releaseSlot } = await import("@/lib/bookingStore");
         for (const id of ids) await releaseSlot(this.table, id);
       }

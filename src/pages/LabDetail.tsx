@@ -13,7 +13,10 @@ import PrescriptionUploader from "@/components/labs/PrescriptionUploader";
 import BranchesSection from "@/components/labs/BranchesSection";
 import HealthPackagesSection from "@/components/labs/HealthPackagesSection";
 import WalletRedemption from "@/components/wallet/WalletRedemption";
-import { generateBookingPDF } from "@/utils/generateBookingPDF";
+import CollectionChoice, { type CollectionMode } from "@/components/labs/CollectionChoice";
+import { createLabOrder, SLOT_TAKEN } from "@/lib/bookingStore";
+import { collectionCharge, collectionProblem, dayLabel, slotLabel, type CollectionDetails } from "@/lib/labCollection";
+import { useQueryClient } from "@tanstack/react-query";
 import { usePrescriptionUpload } from "@/hooks/usePrescriptionUpload";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWallet } from "@/hooks/useWallet";
@@ -44,6 +47,8 @@ import {
   Map,
   Wallet,
   Package,
+  Hourglass,
+  Home,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import {
@@ -82,6 +87,12 @@ interface Lab {
   closing_time: string | null;
   contact_phone: string | null;
   contact_email: string | null;
+  home_collection_enabled?: boolean | null;
+  home_collection_charge?: number | null;
+  home_collection_days?: string[] | null;
+  home_collection_start?: string | null;
+  home_collection_end?: string | null;
+  home_collection_slot_minutes?: number | null;
 }
 
 interface LabTest {
@@ -127,6 +138,13 @@ const LabDetail = () => {
   const { user } = useAuth();
   const { uploadPrescription, isUploading } = usePrescriptionUpload();
   const { addCredits, deductCredits, creditsPerBooking, isEnabled: walletEnabled } = useWallet();
+  const queryClient = useQueryClient();
+  const [isBooking, setIsBooking] = useState(false);
+  const [collectionMode, setCollectionMode] = useState<CollectionMode>("visit");
+  const [collection, setCollection] = useState<CollectionDetails>({
+    patient_name: "", patient_phone: "", patient_age: "", patient_gender: "", patient_address: "",
+    patient_lat: null, patient_lng: null, collection_date: "", collection_time: "",
+  });
   
   const [lab, setLab] = useState<Lab | null>(null);
   const [tests, setTests] = useState<TestItem[]>([]);
@@ -164,6 +182,14 @@ const LabDetail = () => {
       
       if (!error && data) {
         setUserProfile(data);
+        // Start the home collection form from the person's own profile; they can change it for a relative.
+        setCollection((current) => ({
+          ...current,
+          patient_name: current.patient_name || data.full_name || "",
+          patient_phone: current.patient_phone || data.phone || "",
+          patient_age: current.patient_age || (data.age != null ? String(data.age) : ""),
+          patient_gender: current.patient_gender || (["male", "female", "other"].includes(String(data.gender ?? "").toLowerCase()) ? String(data.gender).toLowerCase() : ""),
+        }));
       }
     };
     
@@ -341,6 +367,10 @@ const LabDetail = () => {
   const totalDiscounted = testsDiscounted + packagesTotal;
   const totalSavings = (testsOriginal - testsDiscounted) + packagesSavings;
   const finalTotal = Math.max(0, totalDiscounted - walletDiscount);
+  // Home sample collection adds the lab's own charge (which may be zero) on top of the discounted tests.
+  const isHome = collectionMode === "home" && !!lab.home_collection_enabled;
+  const homeCharge = isHome ? collectionCharge(lab) : 0;
+  const payTotal = finalTotal + homeCharge;
   
   const hasSelection = selectedTests.length > 0 || selectedPackages.length > 0;
 
@@ -361,8 +391,34 @@ const LabDetail = () => {
       return;
     }
 
+    if (isBooking) return;
+    if (collectionMode === "home" && !lab.home_collection_enabled) {
+      toast.error("This lab is not offering home sample collection right now.");
+      return;
+    }
+    if (isHome) {
+      const problem = collectionProblem(lab, collection);
+      if (problem) {
+        toast.error(problem);
+        return;
+      }
+    }
+
     // Save order to database
+    setIsBooking(true);
     try {
+      if (isHome) {
+        // The lab may have changed its times or charge since this page was opened.
+        const { data: fresh } = await supabase.from("labs")
+          .select("home_collection_enabled, home_collection_charge, home_collection_days, home_collection_start, home_collection_end, home_collection_slot_minutes")
+          .eq("id", lab.id).maybeSingle();
+        const changed = fresh && (collectionCharge(fresh) !== homeCharge || collectionProblem(fresh, collection));
+        if (changed) {
+          setLab({ ...lab, ...fresh });
+          toast.error("The lab changed its home collection times or charge. Please check the details and try again.");
+          return;
+        }
+      }
       const newId = await generateUniqueIdForLab();
       console.log("Generated order ID:", newId);
       setUniqueId(newId);
@@ -400,23 +456,35 @@ const LabDetail = () => {
         validity_date: validityDate.toISOString().split('T')[0],
         status: 'pending' as const,
         // Saved with the booking so the lab can see who is coming without reading profiles.
-        patient_name: userProfile?.full_name || null,
-        patient_phone: userProfile?.phone || null,
+        patient_name: isHome ? collection.patient_name.trim() : userProfile?.full_name || null,
+        patient_phone: isHome ? collection.patient_phone.trim() : userProfile?.phone || null,
+        collection_type: isHome ? "home" : "visit",
+        ...(isHome ? {
+          home_collection_charge: homeCharge,
+          patient_age: Number(collection.patient_age),
+          patient_gender: collection.patient_gender,
+          patient_address: collection.patient_address.trim(),
+          patient_lat: collection.patient_lat,
+          patient_lng: collection.patient_lng,
+          collection_date: collection.collection_date,
+          collection_time: collection.collection_time,
+          collection_slot_minutes: lab.home_collection_slot_minutes ?? 60,
+        } : {}),
         notes: walletDiscount > 0 ? `Wallet discount: PKR ${walletDiscount} (${walletCreditsUsed} credits used)` : null
       };
 
       console.log("Order data to insert:", orderData);
 
-      const { data, error } = await fdb
-        .from("orders")
-        .insert([orderData])
-        .select()
-        .single();
+      const { data, error } = await createLabOrder(orderData);
 
       if (error) {
         console.error("Error saving order:", error);
-        console.error("Error details:", JSON.stringify(error, null, 2));
-        toast.error(`Failed to save order: ${error.message}`);
+        if (error.message === SLOT_TAKEN) {
+          // Someone booked that collection time first; show it as taken and let the patient pick another.
+          setCollection((current) => ({ ...current, collection_time: "" }));
+          await queryClient.invalidateQueries({ queryKey: ["lab-collection-taken", lab.id] });
+        }
+        toast.error(error.message);
         return;
       }
 
@@ -456,7 +524,7 @@ const LabDetail = () => {
         orderId: newId,
         labName: lab.name,
         testNames: allItemNames,
-        totalAmount: totalDiscounted,
+        totalAmount: payTotal,
         // PDF generation data
         tests: allPdfItems,
         totalOriginal,
@@ -493,58 +561,19 @@ const LabDetail = () => {
       }
 
       setBookingConfirmed(true);
-      toast.success("Booking confirmed! Your discount ID has been generated.");
+      toast.success("Booking request sent. Waiting for the lab's approval.");
     } catch (error: any) {
       console.error("Error saving order:", error);
       console.error("Error stack:", error?.stack);
       toast.error(`Failed to save order: ${error?.message || 'Unknown error'}`);
+    } finally {
+      setIsBooking(false);
     }
   };
 
   const handleCopyId = () => {
     navigator.clipboard.writeText(uniqueId);
     toast.success("ID copied to clipboard!");
-  };
-
-  const handleDownloadPDF = async () => {
-    // Combine tests + packages for PDF
-    const allPdfItems = [
-      ...selectedTestItems.map((test) => ({
-        name: test.name,
-        originalPrice: test.originalPrice,
-        discountedPrice: test.discountedPrice,
-        isPackage: false,
-      })),
-      ...selectedPackages.map((pkg) => ({
-        name: `[Package] ${pkg.name}`,
-        originalPrice: pkg.original_price || pkg.discounted_price,
-        discountedPrice: pkg.discounted_price,
-        isPackage: true,
-        packageDiscountPercent: pkg.discount_percentage || 0,
-      }))
-    ];
-
-    try {
-      await generateBookingPDF({
-        uniqueId,
-        labName: lab.name,
-        patientName: userProfile?.full_name || undefined,
-        patientPhone: userProfile?.phone || undefined,
-        patientCity: userProfile?.city || undefined,
-        patientAge: userProfile?.age || undefined,
-        patientGender: userProfile?.gender || undefined,
-        tests: allPdfItems,
-        totalOriginal,
-        totalDiscounted,
-        totalSavings,
-        discountPercentage: discount,
-        validityDays: 7,
-      });
-      toast.success("PDF downloaded successfully!");
-    } catch (error) {
-      console.error("PDF generation error:", error);
-      toast.error("Failed to generate PDF. Please try again.");
-    }
   };
 
   const handlePrescriptionUpload = async (file: File) => {
@@ -627,17 +656,19 @@ const LabDetail = () => {
         <Navbar />
         <div className="container mx-auto px-4 pt-24 pb-12">
           <Card variant="elevated" className="max-w-2xl mx-auto text-center p-8">
-            <div className="w-20 h-20 gradient-hero rounded-full flex items-center justify-center mx-auto mb-6 shadow-glow">
-              <CheckCircle className="w-10 h-10 text-primary-foreground" />
+            <div className="w-20 h-20 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-6">
+              <Hourglass className="w-10 h-10 text-amber-600" />
             </div>
-            <h1 className="text-2xl font-bold mb-2">Booking Confirmed!</h1>
-            <p className="text-muted-foreground mb-6">
-              Your discount ID has been generated. Show this at {lab.name} to get your discounted price.
+            <h1 className="text-2xl font-bold mb-2">Waiting for the lab's approval</h1>
+            <p className="text-muted-foreground mb-4">
+              Your booking request was sent to {lab.name}. It is not confirmed yet. As soon as the lab approves it,
+              you will get an email and it will show as confirmed in My Bookings.
             </p>
+            <Badge variant="warning" className="mb-6">Waiting for lab approval</Badge>
 
             <Card className="bg-primary/5 border-primary/20 mb-6">
               <CardContent className="p-6">
-                <p className="text-sm text-muted-foreground mb-2">Your Unique Discount ID</p>
+                <p className="text-sm text-muted-foreground mb-2">Your Booking ID</p>
                 <div className="flex items-center justify-center gap-2">
                   <span className="text-2xl md:text-3xl font-mono font-bold text-primary tracking-wider">
                     {uniqueId}
@@ -647,7 +678,7 @@ const LabDetail = () => {
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground mt-2">
-                  Valid for 7 days from today
+                  {isHome ? "Keep this ID for the lab's team" : "Valid for 7 days once the lab approves it"}
                 </p>
               </CardContent>
             </Card>
@@ -709,18 +740,44 @@ const LabDetail = () => {
                   )}
                 </>
               )}
+              <div className="flex justify-between py-2 border-b border-border">
+                <span className="text-muted-foreground">Sample collection</span>
+                <span className="font-medium">{isHome ? "Home sample collection" : "Visit the lab"}</span>
+              </div>
+              {isHome && (
+                <>
+                  <div className="flex justify-between gap-4 py-2 border-b border-border">
+                    <span className="text-muted-foreground">Date and time</span>
+                    <span className="font-medium text-right">
+                      {dayLabel(collection.collection_date)}, {slotLabel(collection.collection_time, lab.home_collection_slot_minutes)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-4 py-2 border-b border-border">
+                    <span className="text-muted-foreground">Patient</span>
+                    <span className="font-medium text-right">{collection.patient_name}, {collection.patient_age} years</span>
+                  </div>
+                  <div className="flex justify-between gap-4 py-2 border-b border-border">
+                    <span className="text-muted-foreground">Address</span>
+                    <span className="font-medium text-right">{collection.patient_address}</span>
+                  </div>
+                  <div className="flex justify-between py-2 border-b border-border">
+                    <span className="text-muted-foreground">Home collection charge</span>
+                    <span className="font-medium">{homeCharge > 0 ? `Rs. ${homeCharge.toLocaleString()}` : "Free"}</span>
+                  </div>
+                </>
+              )}
               <div className="flex justify-between py-2">
-                <span className="font-semibold">Final Price</span>
+                <span className="font-semibold">Amount to pay</span>
                 <span className="text-xl font-bold text-primary">
-                  Rs. {finalTotal.toLocaleString()}
+                  Rs. {payTotal.toLocaleString()}
                 </span>
               </div>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-3">
-              <Button className="flex-1" onClick={handleDownloadPDF}>
-                <Download className="w-4 h-4" />
-                Download PDF Slip
+              <Button className="flex-1" onClick={() => navigate("/my-bookings")}>
+                <FileText className="w-4 h-4" />
+                View My Bookings
               </Button>
               <Button variant="outline" className="flex-1" onClick={() => navigate("/labs")}>
                 Browse More Labs
@@ -778,6 +835,16 @@ const LabDetail = () => {
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
+
+      {isBooking && (
+        <div className="fixed inset-0 z-[100] bg-background/80 backdrop-blur-sm flex items-center justify-center" role="status" aria-live="polite">
+          <div className="bg-card border border-border rounded-xl shadow-lg p-6 text-center max-w-xs mx-4">
+            <Loader2 className="w-10 h-10 animate-spin text-primary mx-auto mb-3" />
+            <p className="font-semibold text-foreground">Sending your booking to the lab...</p>
+            <p className="text-sm text-muted-foreground mt-1">Please wait, do not close this page.</p>
+          </div>
+        </div>
+      )}
 
       {/* Hero Banner */}
       <section className="pt-20 relative">
@@ -1053,10 +1120,18 @@ const LabDetail = () => {
                               </span>
                             </div>
                           )}
+                          {isHome && (
+                            <div className="flex justify-between text-xs sm:text-sm">
+                              <span className="text-muted-foreground flex items-center gap-1">
+                                <Home className="w-3 h-3" /> Home collection charge
+                              </span>
+                              <span>{homeCharge > 0 ? `+ Rs. ${homeCharge.toLocaleString()}` : "Free"}</span>
+                            </div>
+                          )}
                           <div className="flex justify-between font-semibold text-base sm:text-lg pt-2 border-t border-border">
                             <span>Total</span>
                             <span className="text-primary">
-                              Rs. {finalTotal.toLocaleString()}
+                              Rs. {payTotal.toLocaleString()}
                             </span>
                           </div>
                         </div>
@@ -1083,13 +1158,33 @@ const LabDetail = () => {
                           />
                         )}
 
+                        <CollectionChoice
+                          lab={lab}
+                          discount={discount}
+                          mode={collectionMode}
+                          onModeChange={setCollectionMode}
+                          details={collection}
+                          onDetailsChange={setCollection}
+                        />
+
                         <Button
                           className="w-full"
                           size="default"
                           onClick={handleConfirmBooking}
+                          disabled={isBooking}
                         >
-                          Confirm & Get Discount ID
+                          {isBooking ? (
+                            <>
+                              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                              Sending your booking...
+                            </>
+                          ) : (
+                            "Send Booking Request"
+                          )}
                         </Button>
+                        <p className="text-[11px] text-center text-muted-foreground">
+                          The lab approves every booking. You will see it as confirmed in My Bookings.
+                        </p>
                       </div>
                     ) : (
                       <div className="text-center py-4">

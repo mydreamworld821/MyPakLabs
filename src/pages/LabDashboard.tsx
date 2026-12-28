@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Building2, ClipboardList, ExternalLink, FileSignature, FlaskConical, Loader2, Package, Printer } from "lucide-react";
+import { BarChart3, Building2, ClipboardList, ExternalLink, FileSignature, FlaskConical, Home, Loader2, Package, Printer } from "lucide-react";
 import Navbar from "@/components/layout/Navbar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,11 +14,13 @@ import BookingsTab, { type LabOrder } from "@/components/lab-dashboard/BookingsT
 import TestsTab from "@/components/lab-dashboard/TestsTab";
 import PackagesTab, { type LabPackage } from "@/components/lab-dashboard/PackagesTab";
 import ProfileTab from "@/components/lab-dashboard/ProfileTab";
+import HomeCollectionTab from "@/components/lab-dashboard/HomeCollectionTab";
 import ReportTab from "@/components/lab-dashboard/ReportTab";
 import MouDocument from "@/components/lab-dashboard/MouDocument";
 
 const TABS = [
   { value: "bookings", label: "Bookings", icon: ClipboardList },
+  { value: "home", label: "Home Collection", icon: Home },
   { value: "tests", label: "Tests", icon: FlaskConical },
   { value: "packages", label: "Health Packages", icon: Package },
   { value: "lab", label: "Lab & Branches", icon: Building2 },
@@ -125,7 +127,10 @@ const LabDashboard = () => {
                 </TabsList>
 
                 <TabsContent value="bookings" className="mt-4">
-                  <BookingsTab labId={lab.id} orders={orders} loading={ordersLoading} />
+                  <BookingsTab labId={lab.id} labName={lab.name ?? "Lab"} orders={orders} loading={ordersLoading} />
+                </TabsContent>
+                <TabsContent value="home" className="mt-4">
+                  <HomeCollectionTab key={lab.updated_at} lab={lab} orders={orders} onChanged={refresh} />
                 </TabsContent>
                 <TabsContent value="tests" className="mt-4">
                   <TestsTab tests={data?.tests ?? []} labName={lab.name ?? ""} defaultDiscount={Number(lab.discount_percentage) || 0} onChanged={refresh} />

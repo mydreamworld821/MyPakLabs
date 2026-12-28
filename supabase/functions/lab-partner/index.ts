@@ -23,6 +23,8 @@ const Branch = z.object({
   timing: z.string().trim().max(120).optional(),
 }).strict();
 
+const ClockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
 const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("status") }),
   z.object({
@@ -42,6 +44,11 @@ const Body = z.discriminatedUnion("action", [
       description: optional(4000), logo_url: optional(1000), cover_image_url: optional(1000),
       opening_time: optional(20), closing_time: optional(20), contact_phone: optional(40), contact_email: optional(254),
       discount_percentage: percent(90).int(), branches: z.array(Branch).max(200),
+      // Home sample collection: on or off, the charge (may be zero) and when the lab's team goes out.
+      home_collection_enabled: z.boolean(), home_collection_charge: z.number().min(0).max(100_000),
+      home_collection_days: z.array(z.enum(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"])).max(7),
+      home_collection_start: ClockTime, home_collection_end: ClockTime,
+      home_collection_slot_minutes: z.union([z.literal(30), z.literal(45), z.literal(60), z.literal(90), z.literal(120)]),
     }).partial().strict(),
   }),
   z.object({ action: z.literal("searchTests"), query: z.string().trim().min(2).max(80) }),
@@ -319,6 +326,17 @@ Deno.serve(async (req) => {
         }
       }
       if (input.patch.branches) patch.cities = [...new Set(input.patch.branches.map((branch) => branch.city))];
+      const collection = input.patch;
+      if (collection.home_collection_start !== undefined || collection.home_collection_end !== undefined) {
+        if (!collection.home_collection_start || !collection.home_collection_end
+          || collection.home_collection_start >= collection.home_collection_end) {
+          return json({ error: "The last collection time must be after the first one." }, 400);
+        }
+      }
+      if (collection.home_collection_enabled && collection.home_collection_days && !collection.home_collection_days.length) {
+        return json({ error: "Choose at least one day for home sample collection." }, 400);
+      }
+      if (collection.home_collection_days) patch.home_collection_days = [...new Set(collection.home_collection_days)];
       const { error } = await admin.from("labs").update(patch).eq("id", labId);
       if (error) throw error;
       return json({ ok: true });

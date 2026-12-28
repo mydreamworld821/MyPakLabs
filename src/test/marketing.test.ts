@@ -61,11 +61,12 @@ describe("promotional email content", () => {
     expect(variables({}, {}, {}).first_name).toBe("Customer");
   });
 
-  it("puts an unsubscribe link, the sender's contact address and the button link in every email", () => {
+  it("shows no unsubscribe or email preference option, but the sender's contact address and the button link, in every email", () => {
     for (const template of CAMPAIGN_TEMPLATES) {
       const mail = renderCampaign({ name: template.name, subject: template.subject, design: template.design, link: template.link }, { name: "Sara Malik" }, links);
-      expect(mail.html).toContain(links.unsubscribe);
-      expect(mail.text).toContain(links.unsubscribe);
+      expect(mail.html).not.toContain(links.unsubscribe);
+      expect(mail.text).not.toContain(links.unsubscribe);
+      expect(mail.html.toLowerCase()).not.toContain("unsubscribe");
       expect(mail.html).toContain("support@mypaklabs.com");
       expect(mail.html).toContain(links.cta);
       expect(mail.html).not.toMatch(/\{\{/);

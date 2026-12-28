@@ -1,4 +1,4 @@
-import { deleteDoc, doc, getDoc, runTransaction, writeBatch } from "firebase/firestore";
+import { deleteDoc, doc, getDoc, runTransaction, setDoc, writeBatch } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { withDefaults } from "@/lib/firestoreDb";
 import { notifyBooking } from "@/lib/bookingPush";
@@ -36,6 +36,11 @@ const kinds = {
   nurse: {
     table: "nurse_bookings", slots: "nurse_booking_slots", link: "booking_id",
     provider: "nurse_id", day: "preferred_date", time: "preferred_time",
+  },
+  // Lab bookings hold a time only when the patient asked for home sample collection.
+  order: {
+    table: "orders", slots: "lab_collection_slots", link: "order_id",
+    provider: "lab_id", day: "collection_date", time: "collection_time",
   },
 } as const;
 type Kind = keyof typeof kinds;
@@ -178,11 +183,56 @@ export const releaseSlot = async (table: string, id: string) => {
   try {
     const row = (await getDoc(doc(db, table, id))).data();
     if (!row) return;
+    if (!row[kinds[kind].day] || !row[kinds[kind].time]) return;
     const lock = slotRef(kind, row);
     const held = await getDoc(lock);
     if (held.exists() && held.data()[kinds[kind].link] === id) await deleteDoc(lock);
   } catch (error) {
     console.error(`Releasing the time for ${table} ${id} failed:`, error);
+  }
+};
+
+/** The home collection times of a lab that are already booked on a day, among these start times. */
+export const takenCollectionTimes = async (labId: string, day: string, times: string[]): Promise<string[]> => {
+  const held = await Promise.all(
+    times.map((time) =>
+      getDoc(doc(db, kinds.order.slots, slotKey(labId, day, time)))
+        .then((snapshot) => (snapshot.exists() ? time : null))
+        .catch(() => null)),
+  );
+  return held.filter(Boolean) as string[];
+};
+
+/**
+ * Saves a lab booking. A home sample collection is saved together with a lock on its date and time,
+ * so the same collection time of a lab can never be booked twice.
+ */
+export const createLabOrder = async (input: Row): Promise<Result> => {
+  const row = withDefaults("orders", input);
+  const ref = doc(db, "orders", row.id);
+  if (row.collection_type !== "home") {
+    try {
+      await setDoc(ref, row);
+      void notifyBooking("orders", row.id, "created");
+      return { data: row, error: null };
+    } catch (error) {
+      console.error("Saving the lab booking failed:", error);
+      return { data: null, error: new Error("The booking could not be saved. Please try again.") };
+    }
+  }
+  const lock = slotRef("order", row);
+  try {
+    if ((await getDoc(lock)).exists()) return { data: null, error: new Error(SLOT_TAKEN) };
+    const batch = writeBatch(db);
+    batch.set(ref, row);
+    batch.set(lock, { order_id: row.id, lab_id: row.lab_id, patient_id: row.user_id, created_at: row.created_at });
+    await batch.commit();
+    void notifyBooking("orders", row.id, "created");
+    return { data: row, error: null };
+  } catch (error) {
+    console.error("Saving the home collection booking failed:", error);
+    const taken = await getDoc(lock).then((snapshot) => snapshot.exists()).catch(() => false);
+    return { data: null, error: new Error(taken ? SLOT_TAKEN : "The booking could not be saved. Please try again.") };
   }
 };
 

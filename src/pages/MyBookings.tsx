@@ -61,6 +61,7 @@ import {
   Star,
 } from "lucide-react";
 import { generateBookingPDF } from "@/utils/generateBookingPDF";
+import { amountDue, dayLabel, slotLabel } from "@/lib/labCollection";
 import { generateDoctorAppointmentPDF } from "@/utils/generateDoctorAppointmentPDF";
 import { ChatButton } from "@/components/chat/ChatButton";
 import { generateNurseBookingPDF } from "@/utils/generateNurseBookingPDF";
@@ -98,6 +99,14 @@ interface Order {
   created_at: string;
   is_availed: boolean | null;
   availed_at: string | null;
+  /** "home" when the lab collects the sample at the patient's home. */
+  collection_type?: string;
+  home_collection_charge?: number;
+  collection_date?: string;
+  collection_time?: string;
+  collection_slot_minutes?: number;
+  patient_name?: string | null;
+  patient_address?: string | null;
   labs?: {
     name: string;
     logo_url: string | null;
@@ -938,20 +947,25 @@ const MyBookings = () => {
                                     </TableCell>
                                     <TableCell>
                                       <div>
-                                        <p className="font-medium">Rs. {order.discounted_total.toLocaleString()}</p>
-                                        {order.discount_percentage && order.discount_percentage > 0 && (
+                                        <p className="font-medium">Rs. {amountDue(order).toLocaleString()}</p>
+                                        {order.discount_percentage && order.discount_percentage > 0 ? (
                                           <p className="text-xs text-green-600">-{order.discount_percentage}% off</p>
+                                        ) : null}
+                                        {order.collection_type === "home" && (
+                                          <p className="text-xs text-primary">Home collection</p>
                                         )}
                                       </div>
                                     </TableCell>
                                     <TableCell>
                                       <Badge className={config.color}>
                                         <StatusIcon className="w-3 h-3 mr-1" />
-                                        {config.label}
+                                        {order.status === "pending" ? "Waiting for lab approval" : config.label}
                                       </Badge>
                                     </TableCell>
                                     <TableCell>
-                                      {order.is_availed ? (
+                                      {order.status === "pending" || order.status === "cancelled" ? (
+                                        <span className="text-xs text-muted-foreground">-</span>
+                                      ) : order.is_availed ? (
                                         <Badge className="bg-green-500/10 text-green-600 border-green-500/20">
                                           <CheckCircle className="w-3 h-3 mr-1" />
                                           Yes
@@ -1694,14 +1708,47 @@ const MyBookings = () => {
                         <span>-Rs. {(selectedOrder.original_total - selectedOrder.discounted_total).toLocaleString()}</span>
                       </div>
                     )}
+                    {selectedOrder.collection_type === "home" && (
+                      <div className="flex justify-between text-sm">
+                        <span>Home collection charge</span>
+                        <span>{Number(selectedOrder.home_collection_charge) > 0 ? `Rs. ${Number(selectedOrder.home_collection_charge).toLocaleString()}` : "Free"}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between font-bold text-lg border-t pt-2">
                       <span>Total</span>
-                      <span>Rs. {selectedOrder.discounted_total.toLocaleString()}</span>
+                      <span>Rs. {amountDue(selectedOrder).toLocaleString()}</span>
                     </div>
                   </div>
                 </CardContent>
               </Card>
 
+              {selectedOrder.collection_type === "home" && (
+                <Card className="border-primary/30 bg-primary/5">
+                  <CardContent className="p-4 space-y-1 text-sm">
+                    <p className="font-semibold">Home sample collection</p>
+                    <p>
+                      {dayLabel(selectedOrder.collection_date)} · {slotLabel(selectedOrder.collection_time ?? "", selectedOrder.collection_slot_minutes)}
+                    </p>
+                    <p className="text-muted-foreground">{selectedOrder.patient_name} · {selectedOrder.patient_address}</p>
+                  </CardContent>
+                </Card>
+              )}
+
+              {selectedOrder.status === "pending" && (
+                <Card className="border-yellow-500/30 bg-yellow-500/5">
+                  <CardContent className="p-4 flex items-center gap-3">
+                    <Clock className="w-6 h-6 text-yellow-600 shrink-0" />
+                    <div>
+                      <p className="font-semibold">Waiting for the lab's approval</p>
+                      <p className="text-sm text-muted-foreground">
+                        This booking is not confirmed yet. You will get an email as soon as the lab approves it.
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              {(selectedOrder.status === "confirmed" || selectedOrder.status === "completed") && (<>
               <Card className={selectedOrder.is_availed ? "border-green-500/30 bg-green-500/5" : "border-yellow-500/30 bg-yellow-500/5"}>
                 <CardContent className="p-4">
                   <div className="flex items-center justify-between">
@@ -1786,6 +1833,7 @@ const MyBookings = () => {
                   Print
                 </Button>
               </div>
+              </>)}
             </div>
           )}
 

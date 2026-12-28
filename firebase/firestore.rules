@@ -52,6 +52,26 @@ service cloud.firestore {
         && (isEmpty('prescription_name') || (incoming().prescription_name is string
              && incoming().prescription_name.size() <= 120));
     }
+    // A home sample collection: who, where and when, with the lab's time held by a lock saved in the same write.
+    function homeCollectionOk(id) {
+      return incoming().patient_name is string && incoming().patient_name.size() > 0
+          && incoming().patient_name.size() <= 120
+        && incoming().patient_phone is string && incoming().patient_phone.size() >= 5
+          && incoming().patient_phone.size() <= 30
+        && incoming().patient_address is string && incoming().patient_address.size() >= 5
+          && incoming().patient_address.size() <= 400
+        && incoming().collection_date is string && incoming().collection_date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && incoming().collection_time is string && incoming().collection_time.matches('[0-9]{2}:[0-9]{2}')
+        && incoming().home_collection_charge is number && incoming().home_collection_charge >= 0
+          && incoming().home_collection_charge <= 100000
+        && ((isEmpty('patient_lat') && isEmpty('patient_lng')) || (incoming().patient_lat is number
+             && incoming().patient_lat >= -90 && incoming().patient_lat <= 90
+             && incoming().patient_lng is number
+             && incoming().patient_lng >= -180 && incoming().patient_lng <= 180))
+        && after('lab_collection_slots',
+             slotKey(incoming().lab_id, incoming().collection_date, incoming().collection_time)
+           ).order_id == id;
+    }
     function after(table, id) { return getAfter(/databases/$(database)/documents/$(table)/$(id)).data; }
     // An approved nurse: staff save nurse_accounts/{account ID} when they approve a nurse.
     function approvedNurse() {
@@ -90,7 +110,10 @@ service cloud.firestore {
       allow create: if signedIn() && incoming().id == id && incoming().user_id == uid()
         && incoming().status == 'pending' && incoming().is_availed == false
         && incoming().lab_id is string && incoming().unique_id is string
-        && incoming().tests is list && incoming().discounted_total is number;
+        && incoming().tests is list && incoming().discounted_total is number
+        && (incoming().get('collection_type', 'visit') == 'visit'
+            || (incoming().collection_type == 'home' && homeCollectionOk(id)));
+      // Where, when and for whom a home collection is booked never changes after booking.
       // The customer may only mark the discount as used or cancel; prices and tests stay fixed.
       // The lab partner only accepts, completes or cancels a booking; everything else stays fixed.
       allow update: if staff()
@@ -103,6 +126,25 @@ service cloud.firestore {
         || (changed().hasOnly(['status', 'updated_at']) && incoming().status == 'cancelled'
             && resource.data.status in ['pending', 'confirmed'])));
       allow delete: if staff();
+    }
+
+    // One home sample collection per lab, day and time; the lock is saved with its booking.
+    match /lab_collection_slots/{slot} {
+      allow get: if signedIn();
+      allow list: if staff();
+      allow create: if signedIn() && incoming().patient_id == uid()
+        && after('orders', incoming().order_id).user_id == uid()
+        && after('orders', incoming().order_id).status == 'pending'
+        && after('orders', incoming().order_id).collection_type == 'home'
+        && incoming().lab_id == after('orders', incoming().order_id).lab_id
+        && slot == slotKey(
+             after('orders', incoming().order_id).lab_id,
+             after('orders', incoming().order_id).collection_date,
+             after('orders', incoming().order_id).collection_time);
+      // A time is released only once its booking is cancelled.
+      allow delete: if staff() || (signedIn()
+        && (resource.data.patient_id == uid() || ownsProvider(resource.data.lab_id))
+        && after('orders', resource.data.order_id).status == 'cancelled');
     }
 
     // ---------- Lab prescriptions awaiting review ----------

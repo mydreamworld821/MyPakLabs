@@ -201,8 +201,7 @@ export function renderCampaign(content: CampaignContent, reader: Reader, links: 
     ${e(footer)}<br>
     MyPakLabs · <a href="${e(vars.website_link)}" style="color:#0096b4;text-decoration:none;">www.mypaklabs.com</a> ·
     <a href="mailto:${SENDER_EMAIL}" style="color:#0096b4;text-decoration:none;">${SENDER_EMAIL}</a> · +92 316 7523434<br>
-    You are receiving this promotional email because you have a MyPakLabs account.
-    <a href="${e(links.unsubscribe)}" style="color:#6b8191;text-decoration:underline;">Unsubscribe or manage email preferences</a>.
+    You are receiving this email because you have a MyPakLabs account.
   </td></tr>
 </table>
 </td></tr></table>
@@ -217,7 +216,7 @@ ${links.pixel ? `<img src="${e(links.pixel)}" width="1" height="1" alt="" style=
     richToText(fill(design.extra_html, vars)),
     cta ? `${cta}: ${links.cta}` : "",
     plain(design.signoff),
-    `--\n${footer}\nMyPakLabs · ${vars.website_link} · ${SENDER_EMAIL}\nUnsubscribe: ${links.unsubscribe}`,
+    `--\n${footer}\nMyPakLabs · ${vars.website_link} · ${SENDER_EMAIL}`,
   ].filter(Boolean).join("\n\n");
 
   return { subject, html, text };

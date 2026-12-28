@@ -20,7 +20,7 @@ const NAMES: Record<BookingTable, { one: string; many: string; title: string }> 
 };
 
 const PROVIDER_URL: Record<BookingTable, string> = {
-  orders: "/my-bookings",
+  orders: "/lab-dashboard",
   appointments: "/doctor-dashboard",
   nurse_bookings: "/nurse-dashboard",
   medicine_orders: "/pharmacy-dashboard",

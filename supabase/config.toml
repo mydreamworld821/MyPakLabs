@@ -37,3 +37,6 @@ verify_jwt = false
 
 [functions.registration-email]
 verify_jwt = false
+
+[functions.lab-partner]
+verify_jwt = false

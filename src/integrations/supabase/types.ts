@@ -1674,6 +1674,84 @@ export type Database = {
         }
         Relationships: []
       }
+      lab_partner_applications: {
+        Row: {
+          address: string | null
+          admin_notes: string | null
+          applicant_name: string
+          city: string
+          created_at: string
+          designation: string | null
+          email: string | null
+          firebase_uid: string
+          id: string
+          kind: string
+          lab_id: string | null
+          lab_name: string
+          mou_accepted_at: string
+          mou_signed_name: string
+          patient_discount_percentage: number
+          phone: string
+          reviewed_at: string | null
+          share_percentage: number
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          address?: string | null
+          admin_notes?: string | null
+          applicant_name: string
+          city: string
+          created_at?: string
+          designation?: string | null
+          email?: string | null
+          firebase_uid: string
+          id?: string
+          kind: string
+          lab_id?: string | null
+          lab_name: string
+          mou_accepted_at?: string
+          mou_signed_name: string
+          patient_discount_percentage?: number
+          phone: string
+          reviewed_at?: string | null
+          share_percentage?: number
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          address?: string | null
+          admin_notes?: string | null
+          applicant_name?: string
+          city?: string
+          created_at?: string
+          designation?: string | null
+          email?: string | null
+          firebase_uid?: string
+          id?: string
+          kind?: string
+          lab_id?: string | null
+          lab_name?: string
+          mou_accepted_at?: string
+          mou_signed_name?: string
+          patient_discount_percentage?: number
+          phone?: string
+          reviewed_at?: string | null
+          share_percentage?: number
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lab_partner_applications_lab_id_fkey"
+            columns: ["lab_id"]
+            isOneToOne: false
+            referencedRelation: "labs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lab_tests: {
         Row: {
           created_at: string

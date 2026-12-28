@@ -71,6 +71,13 @@
       "when": 1798384758153,
       "tag": "0009_email_events_outbox",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798473101556,
+      "tag": "0010_lab_partner_applications",
+      "breakpoints": true
     }
   ]
 }

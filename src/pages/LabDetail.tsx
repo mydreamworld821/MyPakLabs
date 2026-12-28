@@ -399,6 +399,9 @@ const LabDetail = () => {
         discounted_total: finalTotal,
         validity_date: validityDate.toISOString().split('T')[0],
         status: 'pending' as const,
+        // Saved with the booking so the lab can see who is coming without reading profiles.
+        patient_name: userProfile?.full_name || null,
+        patient_phone: userProfile?.phone || null,
         notes: walletDiscount > 0 ? `Wallet discount: PKR ${walletDiscount} (${walletCreditsUsed} credits used)` : null
       };
 

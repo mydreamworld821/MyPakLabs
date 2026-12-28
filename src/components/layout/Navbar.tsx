@@ -33,6 +33,7 @@ import NotificationPanel from "@/components/NotificationPanel";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useApprovedNurse } from "@/hooks/useApprovedNurse";
+import { useApprovedLab } from "@/hooks/useMyLab";
 import { supabase } from "@/integrations/supabase/client";
 import {
   DropdownMenu,
@@ -69,6 +70,7 @@ const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [isApprovedDoctor, setIsApprovedDoctor] = useState(false);
   const isApprovedNurse = useApprovedNurse();
+  const isApprovedLab = useApprovedLab();
   const [isApprovedPharmacy, setIsApprovedPharmacy] = useState(false);
   const [labs, setLabs] = useState<Lab[]>([]);
   const [specializations, setSpecializations] = useState<Specialization[]>([]);
@@ -430,6 +432,24 @@ const Navbar = () => {
                     </div>
                     <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-emerald-600 group-hover:translate-x-1 transition-all" />
                   </Link>
+
+                  <Link 
+                    to="/join-as-lab"
+                    className="flex items-center gap-3 p-3 rounded-lg hover:bg-primary/5 transition-colors group border border-transparent hover:border-primary/20"
+                  >
+                    <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center group-hover:scale-110 transition-transform">
+                      <FlaskConical className="w-6 h-6 text-primary" />
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">
+                        Join as Lab
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Run your lab's tests, prices and bookings
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-primary group-hover:translate-x-1 transition-all" />
+                  </Link>
                 </div>
                 <div className="p-3 bg-muted/50 border-t">
                   <p className="text-[10px] text-muted-foreground text-center">
@@ -520,6 +540,17 @@ const Navbar = () => {
                         <Link to="/pharmacy-dashboard" className="flex items-center gap-2 cursor-pointer text-xs">
                           <Store className="w-3.5 h-3.5" />
                           Pharmacy Dashboard
+                        </Link>
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                  {isApprovedLab && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem asChild>
+                        <Link to="/lab-dashboard" className="flex items-center gap-2 cursor-pointer text-xs">
+                          <FlaskConical className="w-3.5 h-3.5" />
+                          Lab Dashboard
                         </Link>
                       </DropdownMenuItem>
                     </>
@@ -645,6 +676,17 @@ const Navbar = () => {
                   </div>
                 </Button>
               </Link>
+              <Link to="/join-as-lab" onClick={() => setIsOpen(false)}>
+                <Button variant="ghost" size="sm" className="w-full justify-start gap-3 text-xs h-12">
+                  <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
+                    <FlaskConical className="w-4 h-4 text-primary" />
+                  </div>
+                  <div className="text-left">
+                    <p className="font-medium">Join as Lab</p>
+                    <p className="text-[10px] text-muted-foreground">Manage your lab's bookings</p>
+                  </div>
+                </Button>
+              </Link>
             </div>
             <div className="pt-2 border-t border-border space-y-1">
               {user ? (
@@ -681,6 +723,14 @@ const Navbar = () => {
                       <Button variant="outline" size="sm" className="w-full gap-2 text-xs">
                         <Heart className="w-3.5 h-3.5" />
                         Nurse Dashboard
+                      </Button>
+                    </Link>
+                  )}
+                  {isApprovedLab && (
+                    <Link to="/lab-dashboard" onClick={() => setIsOpen(false)}>
+                      <Button variant="outline" size="sm" className="w-full gap-2 text-xs">
+                        <FlaskConical className="w-3.5 h-3.5" />
+                        Lab Dashboard
                       </Button>
                     </Link>
                   )}

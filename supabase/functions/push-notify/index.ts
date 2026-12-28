@@ -51,6 +51,11 @@ async function providerAccount(admin: any, table: BookingTable, booking: Record<
   if (table === "medicine_orders" && isUuid(booking.store_id)) {
     return text((await admin.from("medical_stores").select("firebase_uid").eq("id", booking.store_id).maybeSingle()).data?.firebase_uid);
   }
+  if (table === "orders" && isUuid(booking.lab_id)) {
+    // The lab's approved partner account, when the lab has one.
+    return text((await admin.from("lab_partner_applications").select("firebase_uid")
+      .eq("lab_id", booking.lab_id).eq("status", "approved").maybeSingle()).data?.firebase_uid);
+  }
   return null;
 }
 

@@ -57,6 +57,7 @@ const navItems = [
   { href: "/admin/quick-access-services", label: "Quick Access", icon: Zap },
   { href: "/admin/quick-access-layout", label: "Quick Access Layout", icon: Settings },
   { href: "/admin/labs", label: "Labs", icon: Building2 },
+  { href: "/admin/lab-partners", label: "Lab Partners", icon: FlaskConical },
   { href: "/admin/featured-labs", label: "Featured Labs", icon: Star },
   { href: "/admin/health-packages", label: "Health Packages", icon: Package },
   { href: "/admin/tests", label: "Tests", icon: TestTube },

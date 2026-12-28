@@ -14,7 +14,7 @@ service cloud.firestore {
     function isBookingNurse(data) {
       return isNurse(data.nurse_id) || (signedIn() && data.get('nurse_user_id', null) == uid());
     }
-    // The account staff approved to run a doctor profile or pharmacy (see provider_accounts below).
+    // The account staff approved to run a doctor profile, pharmacy or lab (see provider_accounts below).
     function ownsProvider(providerId) {
       return signedIn()
         && get(/databases/$(database)/documents/provider_accounts/$(providerId)).data.user_id == uid();
@@ -84,13 +84,21 @@ service cloud.firestore {
 
     // ---------- Lab bookings ----------
     match /orders/{id} {
-      allow read: if signedIn() && (resource.data.user_id == uid() || staff());
+      // The lab's approved partner account sees the bookings made with that lab.
+      allow read: if signedIn()
+        && (resource.data.user_id == uid() || staff() || ownsProvider(resource.data.lab_id));
       allow create: if signedIn() && incoming().id == id && incoming().user_id == uid()
         && incoming().status == 'pending' && incoming().is_availed == false
         && incoming().lab_id is string && incoming().unique_id is string
         && incoming().tests is list && incoming().discounted_total is number;
       // The customer may only mark the discount as used or cancel; prices and tests stay fixed.
-      allow update: if staff() || (signedIn() && resource.data.user_id == uid() && (
+      // The lab partner only accepts, completes or cancels a booking; everything else stays fixed.
+      allow update: if staff()
+        || (ownsProvider(resource.data.lab_id)
+            && changed().hasOnly(['status', 'updated_at', 'confirmed_at', 'completed_at'])
+            && incoming().status != resource.data.status
+            && nurseStep(resource.data.status, incoming().status))
+        || (signedIn() && resource.data.user_id == uid() && (
         (changed().hasOnly(['is_availed', 'availed_at', 'updated_at']) && incoming().is_availed == true)
         || (changed().hasOnly(['status', 'updated_at']) && incoming().status == 'cancelled'
             && resource.data.status in ['pending', 'confirmed'])));
@@ -200,7 +208,7 @@ service cloud.firestore {
       allow delete: if staff();
     }
 
-    // ---------- Which account runs an approved doctor profile or pharmacy; staff keep it ----------
+    // ---------- Which account runs an approved doctor profile, pharmacy or lab; staff keep it ----------
     match /provider_accounts/{id} {
       allow get: if staff() || (signedIn() && resource.data.user_id == uid());
       allow list: if staff();

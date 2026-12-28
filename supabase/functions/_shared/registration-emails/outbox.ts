@@ -5,6 +5,7 @@ import { doctorApplication } from "./doctor-application.ts";
 import { type Audience, type Payload, type Rendered } from "./layout.ts";
 import { newUserAdmin } from "./new-user-admin.ts";
 import { nurseApplication } from "./nurse-application.ts";
+import { labApplication } from "./lab-application.ts";
 import { pharmacyApplication } from "./pharmacy-application.ts";
 import { welcome } from "./welcome.ts";
 
@@ -22,6 +23,7 @@ export const TEMPLATES = {
   "doctor-application": doctorApplication,
   "nurse-application": nurseApplication,
   "pharmacy-application": pharmacyApplication,
+  "lab-application": labApplication,
 } satisfies Record<string, (p: Payload, a: Audience) => Rendered>;
 export type Template = keyof typeof TEMPLATES;
 

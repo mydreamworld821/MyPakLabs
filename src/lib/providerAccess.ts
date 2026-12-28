@@ -2,11 +2,11 @@ import { deleteDoc, doc, setDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
 /**
- * Records which account runs an approved doctor profile or pharmacy, so that account can
+ * Records which account runs an approved doctor profile, pharmacy or lab, so that account can
  * see and answer its own bookings. Only staff may write it (firebase/firestore.rules).
  */
 export const syncProviderAccount = async (
-  kind: "doctor" | "pharmacy",
+  kind: "doctor" | "pharmacy" | "lab",
   providerId: string,
   userId: string | null | undefined,
   approved: boolean,

@@ -86,6 +86,9 @@ import PharmacyRegister from "./pages/PharmacyRegister";
 import FindPharmacies from "./pages/FindPharmacies";
 import PharmacyDetail from "./pages/PharmacyDetail";
 import PharmacyDashboard from "./pages/PharmacyDashboard";
+import JoinAsLab from "./pages/JoinAsLab";
+import LabDashboard from "./pages/LabDashboard";
+import AdminLabPartners from "./pages/admin/LabPartners";
 import OrderMedicine from "./pages/OrderMedicine";
 import NurseActiveJob from "./pages/NurseActiveJob";
 import Reviews from "./pages/Reviews";
@@ -174,6 +177,8 @@ const AppContent = () => {
           <Route path="/pharmacies" element={<FindPharmacies />} />
           <Route path="/pharmacy/:id" element={<PharmacyDetail />} />
           <Route path="/pharmacy-dashboard" element={<PharmacyDashboard />} />
+          <Route path="/join-as-lab" element={<JoinAsLab />} />
+          <Route path="/lab-dashboard" element={<LabDashboard />} />
           <Route path="/order-medicine/:storeId" element={<OrderMedicine />} />
           <Route path="/reviews" element={<Reviews />} />
           <Route path="/health-packages" element={<HealthPackages />} />
@@ -193,6 +198,7 @@ const AppContent = () => {
           {/* Admin Routes */}
           <Route path="/admin" element={<ProtectedRoute requireAdmin><AdminDashboard /></ProtectedRoute>} />
           <Route path="/admin/labs" element={<ProtectedRoute requireAdmin><AdminLabs /></ProtectedRoute>} />
+          <Route path="/admin/lab-partners" element={<ProtectedRoute requireAdmin><AdminLabPartners /></ProtectedRoute>} />
           <Route path="/admin/tests" element={<ProtectedRoute requireAdmin><AdminTests /></ProtectedRoute>} />
           <Route path="/admin/lab-tests" element={<ProtectedRoute requireAdmin><AdminLabTests /></ProtectedRoute>} />
           <Route path="/admin/orders" element={<ProtectedRoute requireAdmin><AdminOrders /></ProtectedRoute>} />

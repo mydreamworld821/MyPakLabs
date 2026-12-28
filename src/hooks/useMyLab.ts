@@ -8,7 +8,10 @@ export const useMyLabApplication = () => {
   const query = useQuery({
     queryKey: ["lab-partner-status", user?.id],
     enabled: !!user,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: true,
+    // While a request waits for the admin, check again every minute so the Lab Dashboard appears on approval.
+    refetchInterval: (query) => (query.state.data?.application?.status === "pending" ? 60_000 : false),
     queryFn: async () => {
       const data = await labPartnerOrThrow({ action: "status" });
       return {

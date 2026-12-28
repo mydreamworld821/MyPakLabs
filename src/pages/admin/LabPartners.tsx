@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Eye, Loader2 } from "lucide-react";
+import { Eye, Loader2, RefreshCw } from "lucide-react";
 import AdminLayout from "@/components/admin/AdminLayout";
 import MouDocument from "@/components/lab-dashboard/MouDocument";
 import { Badge } from "@/components/ui/badge";
@@ -12,8 +12,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { labPartner, labPartnerOrThrow, pktDate, type LabApplication } from "@/lib/labPartner";
+import { labPartner, pktDate, type LabApplication } from "@/lib/labPartner";
 import { syncProviderAccount } from "@/lib/providerAccess";
+import { LAB_APPLICATIONS_KEY, useLabApplications } from "@/hooks/useLabApplications";
+import { cn } from "@/lib/utils";
 
 const BADGE: Record<string, string> = {
   pending: "bg-amber-100 text-amber-800",
@@ -21,16 +23,32 @@ const BADGE: Record<string, string> = {
   rejected: "bg-red-100 text-red-800",
 };
 
+const FILTERS = ["pending", "approved", "rejected", "all"] as const;
+type Filter = (typeof FILTERS)[number];
+const ORDER: Record<string, number> = { pending: 0, approved: 1, rejected: 2 };
+
 const AdminLabPartners = () => {
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<LabApplication | null>(null);
   const [terms, setTerms] = useState({ share: "0", discount: "0", notes: "" });
   const [busy, setBusy] = useState(false);
 
-  const { data: applications = [], isLoading, error } = useQuery({
-    queryKey: ["admin-lab-partners"],
-    queryFn: async () => ((await labPartnerOrThrow({ action: "applications" }))?.applications ?? []) as LabApplication[],
-  });
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { applications, isLoading, error, refetch, isFetching } = useLabApplications();
+  const requested = searchParams.get("status") as Filter | null;
+  const filter: Filter = requested && FILTERS.includes(requested) ? requested : "all";
+  const count = (status: Filter) =>
+    status === "all" ? applications.length : applications.filter((application) => application.status === status).length;
+  // Requests waiting for a decision come first, newest first within each group.
+  const shown = applications
+    .filter((application) => filter === "all" || application.status === filter)
+    .sort((a, b) => (ORDER[a.status] - ORDER[b.status]) || b.created_at.localeCompare(a.created_at));
+  const setFilter = (status: Filter) =>
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (status === "all") next.delete("status"); else next.set("status", status);
+      return next;
+    });
 
   const open = (application: LabApplication) => {
     setSelected(application);
@@ -63,7 +81,7 @@ const AdminLabPartners = () => {
     setBusy(false);
     toast.success(decision === "approve" ? "Lab partner approved" : decision === "reject" ? "Application rejected" : "Percentages saved");
     setSelected(null);
-    await queryClient.invalidateQueries({ queryKey: ["admin-lab-partners"] });
+    await queryClient.invalidateQueries({ queryKey: LAB_APPLICATIONS_KEY });
   };
 
   return (
@@ -75,6 +93,21 @@ const AdminLabPartners = () => {
             Review lab partner applications and their MOU. An approved partner manages that lab from their own Lab Dashboard;
             every lab stays in <Link to="/admin/labs" className="text-primary underline">Labs</Link>, where you can still change anything.
           </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {FILTERS.map((status) => (
+            <Button key={status} size="sm" variant={filter === status ? "default" : "outline"} className="capitalize"
+              onClick={() => setFilter(status)}>
+              {status === "pending" ? "New requests" : status}
+              <span className={cn("ml-2 rounded-full px-1.5 text-xs", filter === status ? "bg-primary-foreground/20" : "bg-muted")}>
+                {count(status)}
+              </span>
+            </Button>
+          ))}
+          <Button size="sm" variant="ghost" className="ml-auto" disabled={isFetching} onClick={() => refetch()}>
+            <RefreshCw className={cn("w-4 h-4 mr-1", isFetching && "animate-spin")} /> Refresh
+          </Button>
         </div>
 
         {isLoading ? (
@@ -97,10 +130,12 @@ const AdminLabPartners = () => {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {applications.length === 0 ? (
-                  <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-8">No lab partner applications yet.</TableCell></TableRow>
-                ) : applications.map((application) => (
-                  <TableRow key={application.id}>
+                {shown.length === 0 ? (
+                  <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-8">
+                    {filter === "all" ? "No lab partner requests yet." : "No requests in this list."}
+                  </TableCell></TableRow>
+                ) : shown.map((application) => (
+                  <TableRow key={application.id} className={application.status === "pending" ? "bg-amber-50/60" : undefined}>
                     <TableCell>
                       <p className="font-medium text-foreground">{application.labs?.name ?? application.lab_name}</p>
                       <p className="text-xs text-muted-foreground">{application.city}</p>
@@ -115,7 +150,7 @@ const AdminLabPartners = () => {
                     <TableCell><Badge className={`${BADGE[application.status]} capitalize`}>{application.status}</Badge></TableCell>
                     <TableCell className="whitespace-nowrap">{pktDate(application.created_at)}</TableCell>
                     <TableCell className="text-right">
-                      <Button size="sm" variant="outline" onClick={() => open(application)}><Eye className="w-4 h-4 mr-1" /> Review</Button>
+                      <Button size="sm" variant="outline" onClick={() => open(application)}><Eye className="w-4 h-4 mr-1" /> {application.status === "pending" ? "Review & approve" : "Review"}</Button>
                     </TableCell>
                   </TableRow>
                 ))}

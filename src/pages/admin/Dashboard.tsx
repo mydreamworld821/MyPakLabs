@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { adminDb } from "@/lib/adminDb";
 import InquiryTrendsChart from "@/components/admin/InquiryTrendsChart";
+import { useLabApplications } from "@/hooks/useLabApplications";
 import {
   Building2,
   TestTube,
@@ -185,6 +186,7 @@ interface RecentAppointment {
 }
 
 const AdminDashboard = () => {
+  const { pending: pendingLabRequests } = useLabApplications();
   const [stats, setStats] = useState<DashboardStats>({
     totalLabs: 0, activeLabs: 0, featuredLabs: 0, avgLabDiscount: 0,
     totalTests: 0, activeTests: 0, testCategories: 0, labTestPrices: 0,
@@ -607,6 +609,27 @@ const AdminDashboard = () => {
             </CardContent>
           </Card>
         </div>
+
+        {pendingLabRequests.length > 0 && (
+          <Link to="/admin/lab-partners" className="block">
+            <Card className="border-cyan-200 bg-cyan-50 hover:shadow-md transition-shadow cursor-pointer">
+              <CardContent className="p-4 flex items-center gap-4">
+                <div className="w-12 h-12 rounded-full bg-cyan-100 flex items-center justify-center">
+                  <FlaskConical className="w-6 h-6 text-cyan-700" />
+                </div>
+                <div>
+                  <p className="font-semibold text-cyan-900">
+                    {pendingLabRequests.length} Lab Partner {pendingLabRequests.length === 1 ? "Request" : "Requests"}
+                  </p>
+                  <p className="text-sm text-cyan-700">
+                    {pendingLabRequests.slice(0, 3).map((request) => request.labs?.name ?? request.lab_name).join(", ")} — awaiting approval
+                  </p>
+                </div>
+                <ArrowUpRight className="w-5 h-5 text-cyan-700 ml-auto" />
+              </CardContent>
+            </Card>
+          </Link>
+        )}
 
         {/* Pending Actions - Alerts */}
         {(stats.pendingOrders > 0 || stats.pendingPrescriptions > 0 || stats.pendingDoctors > 0 || stats.liveEmergencyRequests > 0 || stats.pendingSurgeryInquiries > 0 || stats.pendingNurseBookings > 0 || stats.pendingNurses > 0 || stats.pendingPharmacies > 0 || stats.pendingMedicineOrders > 0) && (

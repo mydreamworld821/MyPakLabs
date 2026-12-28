@@ -1,5 +1,5 @@
 import { invokeFunction } from "@/lib/invokeFunction";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { adminDb } from "@/lib/adminDb";
 import { watchNewRows } from "@/lib/firestoreDb";
 import { toast } from "sonner";
 import { playNotificationSound } from "@/utils/notificationSound";
+import { useLabApplications } from "@/hooks/useLabApplications";
 import {
   FlaskConical,
   LayoutDashboard,
@@ -275,6 +276,27 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
     return () => clearInterval(timer);
   }, [navigate]);
 
+  // New lab partner requests: counted on the menu, announced once each
+  const { pending: pendingLabRequests, isSuccess: labRequestsLoaded } = useLabApplications();
+  const seenLabRequests = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!labRequestsLoaded) return;
+    const first = seenLabRequests.current === null;
+    const seen = seenLabRequests.current ?? new Set<string>();
+    seenLabRequests.current = seen;
+    for (const request of pendingLabRequests) {
+      if (seen.has(request.id)) continue;
+      seen.add(request.id);
+      if (first) continue;
+      playNotificationSound();
+      toast.info("New Lab Partner Request", {
+        description: `${request.applicant_name} asked to run ${request.labs?.name ?? request.lab_name}.`,
+        action: { label: "Review", onClick: () => navigate("/admin/lab-partners") },
+        duration: 10000,
+      });
+    }
+  }, [pendingLabRequests, labRequestsLoaded, navigate]);
+
   // Reset notification counts when visiting respective pages
   useEffect(() => {
     if (location.pathname === '/admin/prescriptions') {
@@ -337,6 +359,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
               const isReviews = item.href === '/admin/reviews';
               const isPartners = item.href === '/admin/partners';
               const isCommissions = item.href === '/admin/nurse-commissions';
+              const isLabPartners = item.href === '/admin/lab-partners';
               
               let badgeCount = 0;
               if (isPrescriptions) badgeCount = newPrescriptionCount;
@@ -344,6 +367,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
               else if (isReviews) badgeCount = pendingReviewsCount;
               else if (isPartners) badgeCount = pendingPartnersCount;
               else if (isCommissions) badgeCount = pendingCommissionsCount;
+              else if (isLabPartners) badgeCount = pendingLabRequests.length;
               
               const showBadge = badgeCount > 0;
               

@@ -26,3 +26,28 @@ export const offeredPrice = (booking: Record<string, string | number>): number |
   const price = booking.offered_price;
   return typeof price === "number" && Number.isFinite(price) && price > 0 && price <= 1_000_000 ? price : null;
 };
+
+// deno-lint-ignore no-explicit-any
+const decode = (value: any): unknown => {
+  if (!value || typeof value !== "object") return null;
+  if ("stringValue" in value) return value.stringValue;
+  if ("integerValue" in value) return Number(value.integerValue);
+  if ("doubleValue" in value) return value.doubleValue;
+  if ("booleanValue" in value) return value.booleanValue;
+  if ("timestampValue" in value) return value.timestampValue;
+  if ("arrayValue" in value) return (value.arrayValue?.values ?? []).map(decode);
+  if ("mapValue" in value) {
+    return Object.fromEntries(Object.entries(value.mapValue?.fields ?? {}).map(([key, item]) => [key, decode(item)]));
+  }
+  return null;
+};
+
+/** Reads one whole record (lists and nested values included) with the caller's own token. */
+export async function firebaseDocument(token: string, table: string, id: string): Promise<Record<string, unknown> | null> {
+  const response = await fetch(
+    `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/default/documents/${table}/${encodeURIComponent(id)}`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (!response.ok) return null;
+  return decode({ mapValue: { fields: (await response.json())?.fields ?? {} } }) as Record<string, unknown>;
+}

@@ -30,6 +30,12 @@ const TYPES: Record<string, string> = {
   doctor_application: "Doctor application",
   nurse_application: "Nurse application",
   pharmacy_application: "Pharmacy application",
+  lab_application: "Lab partner application",
+  doctor_decision: "Doctor review answer",
+  nurse_decision: "Nurse review answer",
+  pharmacy_decision: "Pharmacy review answer",
+  lab_decision: "Lab partner review answer",
+  lab_order: "Lab booking",
 };
 const STATUS_STYLE: Record<EmailEvent["status"], string> = {
   sent: "bg-green-100 text-green-700",

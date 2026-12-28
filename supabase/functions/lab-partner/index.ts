@@ -6,8 +6,9 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { authenticate } from "../_shared/caller.ts";
 import { ownsPicture } from "../_shared/ownedFiles.ts";
-import { adminRecipients, queueAndSend, type EmailEvent } from "../_shared/registration-emails/outbox.ts";
+import { adminRecipients, fingerprint, queueAndSend, type EmailEvent } from "../_shared/registration-emails/outbox.ts";
 import { discountedPrice } from "./pricing.ts";
+import { mergeTest, uniqueRows } from "./bulkTests.ts";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const optional = (max: number) => z.string().trim().max(max).nullish().transform((value) => value || null);
@@ -53,6 +54,12 @@ const Body = z.discriminatedUnion("action", [
     }).strict(),
   }),
   z.object({ action: z.literal("deleteTest"), id: z.string().uuid() }),
+  z.object({
+    action: z.literal("importTests"),
+    rows: z.array(z.object({
+      name: text(200), price: money.nullable().default(null), discount: percent(100).nullable().default(null),
+    }).strict()).min(1).max(1000),
+  }),
   z.object({
     action: z.literal("savePackage"),
     pkg: z.object({
@@ -149,9 +156,26 @@ Deno.serve(async (req) => {
       if (input.patient_discount_percentage !== undefined) terms.patient_discount_percentage = input.patient_discount_percentage;
       if (input.notes !== undefined) terms.admin_notes = input.notes || null;
 
+      // The applicant is told every answer: approved, rejected, or changed details and remarks.
+      const share = input.share_percentage ?? application.share_percentage;
+      const discount = input.patient_discount_percentage ?? application.patient_discount_percentage;
+      const remarks = input.notes !== undefined ? input.notes : (application.admin_notes ?? "");
+      const tell = (status: string, update: boolean) => queueAndSend(admin, [{
+        key: `lab_decision:${application.id}:${status}:${fingerprint(`${remarks}|${share}|${discount}`)}:${Math.floor(Date.now() / 60000)}`,
+        type: "lab_decision", template: "provider-decision", audience: "user", recipients: [application.email ?? ""],
+        payload: {
+          role: "Lab Partner", name: application.lab_name, greeting: application.applicant_name, status, notes: remarks, update,
+          path: "/lab-dashboard", status_path: "/join-as-lab",
+          details: [["Patient discount", `${discount}%`], ["MyPakLabs share", `${share}%`]],
+        },
+      }]);
+
       if (input.decision === "terms") {
         const { error } = await admin.from("lab_partner_applications").update(terms).eq("id", application.id);
         if (error) throw error;
+        const changed = (remarks || "") !== (application.admin_notes ?? "")
+          || Number(share) !== Number(application.share_percentage) || Number(discount) !== Number(application.patient_discount_percentage);
+        if (changed) await tell(application.status, true);
         return json({ ok: true, status: application.status, lab_id: application.lab_id, firebase_uid: application.firebase_uid });
       }
 
@@ -159,6 +183,7 @@ Deno.serve(async (req) => {
         const { error } = await admin.from("lab_partner_applications")
           .update({ ...terms, status: "rejected", reviewed_at: new Date().toISOString() }).eq("id", application.id);
         if (error) throw error;
+        await tell("rejected", false);
         return json({ ok: true, status: "rejected", lab_id: application.lab_id, firebase_uid: application.firebase_uid });
       }
 
@@ -201,6 +226,7 @@ Deno.serve(async (req) => {
         if (error.code === "23505") return json({ error: "This lab or this account already has an approved partner." }, 409);
         throw error;
       }
+      await tell("approved", false);
       return json({ ok: true, status: "approved", lab_id: labId, firebase_uid: application.firebase_uid });
     }
 
@@ -341,6 +367,49 @@ Deno.serve(async (req) => {
         .upsert({ lab_id: labId, test_id: testId, ...prices }, { onConflict: "lab_id,test_id" });
       if (error) throw error;
       return json({ ok: true });
+    }
+
+    if (input.action === "importTests") {
+      const rows = uniqueRows(input.rows);
+      // The whole MyPakLabs test list, so names already known are reused instead of repeated.
+      const known = new Map<string, string>();
+      const slugs = new Set<string>();
+      for (let from = 0; from < 100_000; from += 1000) {
+        const { data, error } = await admin.from("tests").select("id, name, slug").order("id").range(from, from + 999);
+        if (error) throw error;
+        for (const item of data ?? []) {
+          known.set(String(item.name).replace(/\s+/g, " ").trim().toLowerCase(), item.id);
+          slugs.add(item.slug);
+        }
+        if ((data ?? []).length < 1000) break;
+      }
+      const fresh = rows.filter((row) => !known.has(row.name.toLowerCase())).map((row) => {
+        const base = slugify(row.name).slice(0, 80);
+        let slug = base;
+        for (let n = 2; slugs.has(slug); n++) slug = `${base}-${n}`;
+        slugs.add(slug);
+        return { name: row.name, slug, is_active: true };
+      });
+      for (let from = 0; from < fresh.length; from += 500) {
+        const { data, error } = await admin.from("tests").insert(fresh.slice(from, from + 500)).select("id, name");
+        if (error) throw error;
+        for (const item of data ?? []) known.set(String(item.name).toLowerCase(), item.id);
+      }
+
+      const current = new Map((await labTests(admin, labId)).map((test) => [test.test_id as string, test]));
+      let added = 0, updated = 0;
+      const save = rows.flatMap((row) => {
+        const testId = known.get(row.name.toLowerCase());
+        if (!testId) return [];
+        const existing = current.get(testId) ?? null;
+        existing ? updated++ : added++;
+        return [{ lab_id: labId, test_id: testId, ...mergeTest(existing, row) }];
+      });
+      for (let from = 0; from < save.length; from += 500) {
+        const { error } = await admin.from("lab_tests").upsert(save.slice(from, from + 500), { onConflict: "lab_id,test_id" });
+        if (error) throw error;
+      }
+      return json({ ok: true, added, updated, total: save.length });
     }
 
     if (input.action === "deleteTest") {

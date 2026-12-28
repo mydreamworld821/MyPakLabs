@@ -4,8 +4,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
-import { authenticate } from "../_shared/caller.ts";
-import { adminRecipients, deliverEmail, queueAndSend, type EmailEvent } from "../_shared/registration-emails/outbox.ts";
+import { authenticate, isEmail } from "../_shared/caller.ts";
+import { adminRecipients, deliverEmail, fingerprint, queueAndSend, type EmailEvent } from "../_shared/registration-emails/outbox.ts";
 
 // The public Firebase web key (the same one the website ships); it only identifies the project.
 const FIREBASE_WEB_KEY = "AIzaSyBzbEiCWMb9HEwr384CssUNH86LLacEQF4";
@@ -15,6 +15,8 @@ const STUCK_MS = 5 * 60 * 1000;
 
 const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("registered") }),
+  // Staff: tell an applicant the answer (or the remarks) saved on their doctor, nurse or pharmacy application.
+  z.object({ action: z.literal("decision"), kind: z.enum(["doctor", "nurse", "pharmacy"]), id: z.string().uuid() }),
   z.object({ action: z.literal("log"), status: z.enum(["all", "pending", "sending", "sent", "failed"]).default("all") }),
   z.object({ action: z.literal("retry"), id: z.string().uuid().optional() }),
 ]);
@@ -68,6 +70,46 @@ Deno.serve(async (req) => {
         });
       }
       return json({ ok: true, new: true, queued: await queueAndSend(admin, events) });
+    }
+
+    if (input.action === "decision") {
+      if (!caller.isStaff) return json({ error: "Staff only." }, 403);
+      // Everything in the email is read from the saved record, never from the request.
+      const source = {
+        doctor: { table: "doctors", columns: "id, full_name, email, status", role: "Doctor", path: "/doctor-dashboard", statusPath: "/doctor-register" },
+        nurse: { table: "nurses", columns: "id, full_name, email, status, admin_notes", role: "Nurse", path: "/nurse-dashboard", statusPath: "/nurse-register" },
+        pharmacy: { table: "medical_stores", columns: "id, name, owner_name, email, status, admin_notes", role: "Pharmacy", path: "/pharmacy-dashboard", statusPath: "/pharmacy-register" },
+      }[input.kind];
+      const { data: record, error } = await admin.from(source.table).select(source.columns).eq("id", input.id).maybeSingle();
+      if (error) throw error;
+      if (!record) return json({ error: "Record not found." }, 404);
+      if (!isEmail(record.email)) return json({ ok: true, queued: 0, reason: "no_email" });
+      let notes: string = record.admin_notes ?? "";
+      if (input.kind === "doctor") {
+        notes = (await admin.from("doctor_review_notes").select("admin_notes").eq("doctor_id", input.id).maybeSingle()).data?.admin_notes ?? "";
+      }
+      notes = String(notes).trim().slice(0, 2000);
+      const status = String(record.status ?? "");
+
+      // Compare with the last answer sent: the same status and remarks are not sent twice.
+      const prefix = `${input.kind}_decision:${input.id}:`;
+      const { data: last } = await admin.from("email_events").select("payload")
+        .like("event_key", `${prefix}%`).order("created_at", { ascending: false }).limit(1).maybeSingle();
+      const before = (last?.payload ?? null) as { status?: string; notes?: string } | null;
+      const decided = ["approved", "rejected", "suspended"].includes(status);
+      if (before ? before.status === status && (before.notes ?? "") === notes : !decided && !notes) {
+        return json({ ok: true, queued: 0, reason: "nothing_new" });
+      }
+      const update = before ? before.status === status : !decided;
+      const event: EmailEvent = {
+        key: `${prefix}${status}:${fingerprint(notes)}:${Math.floor(Date.now() / 60000)}`,
+        type: `${input.kind}_decision`, template: "provider-decision", audience: "user", recipients: [record.email.toLowerCase()],
+        payload: {
+          role: source.role, name: record.full_name ?? record.name, greeting: record.owner_name ?? record.full_name ?? record.name,
+          status, notes, update, path: source.path, status_path: source.statusPath,
+        },
+      };
+      return json({ ok: true, queued: await queueAndSend(admin, [event]) });
     }
 
     if (!caller.isAdmin) return json({ error: "Admins only." }, 403);

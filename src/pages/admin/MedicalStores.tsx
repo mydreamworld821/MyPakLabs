@@ -20,6 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { sendDecisionEmail } from "@/lib/reviewEmail";
 import { adminDb } from "@/lib/adminDb";
 import LiveSwitch from "@/components/admin/LiveSwitch";
 import { toast } from "sonner";
@@ -145,6 +146,7 @@ const AdminMedicalStores = () => {
       if (error) throw error;
       const access = await syncProviderAccount("pharmacy", selectedStore.id, (selectedStore as any).firebase_uid ?? selectedStore.user_id, status === "approved");
       if (access.error) throw access.error;
+      void sendDecisionEmail("pharmacy", selectedStore.id);
 
       toast.success(`Store ${status === "approved" ? "approved" : status === "rejected" ? "rejected" : "updated"} successfully`);
       setShowDialog(false);

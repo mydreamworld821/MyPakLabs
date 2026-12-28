@@ -8,12 +8,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import BulkTestsUpload from "@/components/lab-dashboard/BulkTestsUpload";
 import { discountedPrice, discountPercent, labPartner, rupees, type LabTestRow } from "@/lib/labPartner";
 
 const PAGE = 100;
 const empty = { id: "", test_id: "", name: "", category: "", price: "", discount: "0", is_available: true };
 
-const TestsTab = ({ tests, defaultDiscount, onChanged }: { tests: LabTestRow[]; defaultDiscount: number; onChanged: () => Promise<unknown> }) => {
+const TestsTab = ({ tests, defaultDiscount, labName = "", onChanged }: { tests: LabTestRow[]; defaultDiscount: number; labName?: string; onChanged: () => Promise<unknown> }) => {
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState(false);
@@ -92,7 +93,10 @@ const TestsTab = ({ tests, defaultDiscount, onChanged }: { tests: LabTestRow[]; 
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <Input value={search} onChange={(e) => { setSearch(e.target.value); setLimit(PAGE); }} placeholder="Search your tests" className="pl-9" />
         </div>
-        <Button onClick={startAdd}><Plus className="w-4 h-4 mr-1" /> Add test</Button>
+        <div className="flex flex-wrap gap-2">
+          <BulkTestsUpload tests={tests} labName={labName} onChanged={onChanged} />
+          <Button onClick={startAdd}><Plus className="w-4 h-4 mr-1" /> Add test</Button>
+        </div>
       </div>
       <p className="text-sm text-muted-foreground">{filtered.length} of {tests.length} tests</p>
 
@@ -117,7 +121,7 @@ const TestsTab = ({ tests, defaultDiscount, onChanged }: { tests: LabTestRow[]; 
                   <p className="font-medium text-foreground">{test.name}</p>
                   {test.category && <p className="text-xs text-muted-foreground">{test.category}</p>}
                 </TableCell>
-                <TableCell className="text-right whitespace-nowrap">{rupees(test.price)}</TableCell>
+                <TableCell className="text-right whitespace-nowrap">{test.price > 0 ? rupees(test.price) : <span className="text-amber-600">Add price</span>}</TableCell>
                 <TableCell className="text-right">{discountPercent(test.price, test.discounted_price)}%</TableCell>
                 <TableCell className="text-right whitespace-nowrap font-medium">{rupees(test.discounted_price ?? test.price)}</TableCell>
                 <TableCell>

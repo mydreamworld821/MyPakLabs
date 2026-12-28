@@ -28,6 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { sendDecisionEmail } from "@/lib/reviewEmail";
 import { adminDb } from "@/lib/adminDb";
 import LiveSwitch from "@/components/admin/LiveSwitch";
 import { toast } from "sonner";
@@ -132,6 +133,7 @@ const AdminNurses = () => {
         selectedNurse.id, (selectedNurse as any).firebase_uid ?? (selectedNurse as any).user_id,
         status === "approved" && selectedNurse.is_active !== false);
       if (access.error) toast.error(access.error.message);
+      void sendDecisionEmail("nurse", selectedNurse.id);
 
       toast.success(`Nurse ${status === "approved" ? "approved" : status === "rejected" ? "rejected" : "updated"} successfully`);
       setShowDialog(false);

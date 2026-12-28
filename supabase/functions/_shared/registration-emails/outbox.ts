@@ -8,6 +8,8 @@ import { nurseApplication } from "./nurse-application.ts";
 import { labApplication } from "./lab-application.ts";
 import { pharmacyApplication } from "./pharmacy-application.ts";
 import { welcome } from "./welcome.ts";
+import { providerDecision } from "./provider-decision.ts";
+import { labOrderConfirmed, labOrderLab, labOrderRequest } from "./lab-order.ts";
 
 // deno-lint-ignore no-explicit-any
 type Admin = any;
@@ -24,6 +26,10 @@ export const TEMPLATES = {
   "nurse-application": nurseApplication,
   "pharmacy-application": pharmacyApplication,
   "lab-application": labApplication,
+  "provider-decision": (p: Payload, _a: Audience) => providerDecision(p),
+  "lab-order-lab": (p: Payload, _a: Audience) => labOrderLab(p),
+  "lab-order-request": (p: Payload, _a: Audience) => labOrderRequest(p),
+  "lab-order-confirmed": (p: Payload, _a: Audience) => labOrderConfirmed(p),
 } satisfies Record<string, (p: Payload, a: Audience) => Rendered>;
 export type Template = keyof typeof TEMPLATES;
 
@@ -58,6 +64,13 @@ export async function queueEmails(admin: Admin, events: EmailEvent[]): Promise<s
     return [];
   }
 }
+
+/** A short fingerprint of a text, used inside event keys. */
+export const fingerprint = (value: unknown): string => {
+  let hash = 5381;
+  for (const ch of String(value ?? "")) hash = ((hash * 33) ^ ch.codePointAt(0)!) >>> 0;
+  return hash.toString(36);
+};
 
 const short = (value: unknown) => String(value ?? "Unknown error").slice(0, 500);
 

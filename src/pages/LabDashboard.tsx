@@ -128,7 +128,7 @@ const LabDashboard = () => {
                   <BookingsTab labId={lab.id} orders={orders} loading={ordersLoading} />
                 </TabsContent>
                 <TabsContent value="tests" className="mt-4">
-                  <TestsTab tests={data?.tests ?? []} defaultDiscount={Number(lab.discount_percentage) || 0} onChanged={refresh} />
+                  <TestsTab tests={data?.tests ?? []} labName={lab.name ?? ""} defaultDiscount={Number(lab.discount_percentage) || 0} onChanged={refresh} />
                 </TabsContent>
                 <TabsContent value="packages" className="mt-4">
                   <PackagesTab packages={data?.packages ?? []} onChanged={refresh} />

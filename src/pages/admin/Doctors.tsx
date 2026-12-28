@@ -30,6 +30,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { sendDecisionEmail } from "@/lib/reviewEmail";
 import { adminDb } from "@/lib/adminDb";
 import LiveSwitch from "@/components/admin/LiveSwitch";
 import { toast } from "sonner";
@@ -185,6 +186,7 @@ const AdminDoctors = () => {
       const account = doctors.find((doctor) => doctor.id === doctorId);
       const access = await syncProviderAccount("doctor", doctorId, (account as any)?.firebase_uid ?? account?.user_id, newStatus === "approved");
       if (access.error) throw access.error;
+      void sendDecisionEmail("doctor", doctorId);
       toast.success(`Doctor ${newStatus}`);
       setIsViewDialogOpen(false);
       setAdminNotes("");

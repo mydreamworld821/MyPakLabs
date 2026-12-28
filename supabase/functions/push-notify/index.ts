@@ -8,6 +8,7 @@ import { authenticate, isUuid } from "../_shared/caller.ts";
 import { firebaseRecord } from "../_shared/firebase.ts";
 import { sendToUsers } from "../_shared/push.ts";
 import { EMERGENCY_EVENTS, emergencyAlert, emergencyAudience } from "./emergency.ts";
+import { labOrderEmails } from "./orderEmails.ts";
 import { BOOKING_TABLES, bookingAlert, bookingRecipients, type BookingTable, type Recipient } from "./content.ts";
 
 const Token = z.string().min(20).max(4096);
@@ -145,6 +146,8 @@ Deno.serve(async (req) => {
     // The booking is read with the caller's own token, so only someone allowed to see it can announce it.
     const booking = await firebaseRecord(caller.token, body.table, body.ids[0]);
     if (!booking) return json(404, { error: "Booking not found" });
+    // Lab bookings also go out by email: the request to the lab and the patient, the confirmation to the patient.
+    if (body.table === "orders") await labOrderEmails(admin, caller, body.ids[0], body.event);
 
     const staff = body.event === "created"
       ? ((await admin.from("user_roles").select("user_id, role").in("role", ["admin", "moderator"])).data ?? [])

@@ -47,3 +47,55 @@ describe("MOU", () => {
     expect(text).toContain("pays the Platform 10%");
   });
 });
+
+describe("bulk test upload", async () => {
+  const { mergeTest, sheetRows } = await import("../../supabase/functions/lab-partner/bulkTests");
+
+  it("needs only the test name and removes repeated names", () => {
+    const rows = sheetRows([
+      { "test_name *": "CBC", original_price: 500, "discount_%": 20 },
+      { "test_name *": "Thyroid Panel", original_price: "1,200", "discount_%": "" },
+      { "test_name *": "Lipid Profile", original_price: "", "discount_%": "" },
+      { "test_name *": "cbc", original_price: 600, "discount_%": 10 },
+      { "test_name *": "", original_price: 90, "discount_%": "" },
+    ]);
+    expect(rows).toEqual([
+      { name: "cbc", price: 600, discount: 10 },
+      { name: "Thyroid Panel", price: 1200, discount: null },
+      { name: "Lipid Profile", price: null, discount: null },
+    ]);
+  });
+
+  it("works out the discounted price automatically", () => {
+    expect(mergeTest(null, { name: "CBC", price: 500, discount: 20 })).toEqual({ price: 500, discounted_price: 400, is_available: true });
+    expect(mergeTest(null, { name: "Thyroid Panel", price: 1200, discount: null })).toEqual({ price: 1200, discounted_price: null, is_available: true });
+  });
+
+  it("saves a new test without a price hidden until the price is added", () => {
+    expect(mergeTest(null, { name: "Lipid Profile", price: null, discount: null })).toEqual({ price: 0, discounted_price: null, is_available: false });
+  });
+
+  it("merges with an existing test: empty cells keep what the lab already has", () => {
+    const existing = { price: 1000, discounted_price: 800, is_available: true };
+    expect(mergeTest(existing, { name: "CBC", price: null, discount: null })).toEqual(existing);
+    expect(mergeTest(existing, { name: "CBC", price: 2000, discount: null })).toEqual({ price: 2000, discounted_price: 1600, is_available: true });
+    expect(mergeTest(existing, { name: "CBC", price: null, discount: 50 })).toEqual({ price: 1000, discounted_price: 500, is_available: true });
+    expect(mergeTest({ price: 0, discounted_price: null, is_available: false }, { name: "CBC", price: 700, discount: null }))
+      .toEqual({ price: 700, discounted_price: null, is_available: true });
+  });
+});
+
+describe("lab booking emails", async () => {
+  const { orderEmailPlan } = await import("../../supabase/functions/push-notify/orderRules");
+
+  it("sends a new booking to the lab and to the patient who made it", () => {
+    expect(orderEmailPlan({ event: "created", status: "pending", callerUid: "p1", patientUid: "p1" })).toEqual(["lab-order-lab", "lab-order-request"]);
+    expect(orderEmailPlan({ event: "created", status: "pending", callerUid: "x", patientUid: "p1" })).toEqual([]);
+  });
+
+  it("sends the confirmation to the patient only, and nothing for other changes", () => {
+    expect(orderEmailPlan({ event: "updated", status: "confirmed", callerUid: "lab", patientUid: "p1" })).toEqual(["lab-order-confirmed"]);
+    expect(orderEmailPlan({ event: "updated", status: "completed", callerUid: "lab", patientUid: "p1" })).toEqual([]);
+    expect(orderEmailPlan({ event: "updated", status: "cancelled", callerUid: "lab", patientUid: "p1" })).toEqual([]);
+  });
+});

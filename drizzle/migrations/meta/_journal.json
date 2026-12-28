@@ -85,6 +85,13 @@
       "when": 1798477145889,
       "tag": "0011_marketing_email_campaigns",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798478286005,
+      "tag": "0012_marketing_contacts",
+      "breakpoints": true
     }
   ]
 }

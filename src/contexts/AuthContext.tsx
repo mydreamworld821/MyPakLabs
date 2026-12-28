@@ -4,7 +4,7 @@ import { auth, signOutFirebase } from "@/lib/firebase";
 import { AppUser, isGoogleUser, rolesFromClaims, toAppUser } from "@/lib/firebaseAuthUser";
 import { supabase } from "@/integrations/supabase/client";
 import { ensureProfile } from "@/lib/profileStore";
-import { announceRegistration } from "@/lib/registrationEmail";
+import { announceRegistration, rememberContact } from "@/lib/registrationEmail";
 
 interface AuthContextType {
   user: AppUser | null;
@@ -60,6 +60,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         void ensureProfile(toAppUser(firebaseUser)).catch(() => {});
         // A brand-new account is announced once (welcome email and admin notice); never blocks sign-in.
         void announceRegistration(firebaseUser);
+        void rememberContact(firebaseUser.uid);
       } catch {
         if (current === generation && !sameUser) setAuthError("Your sign-in could not be verified. Please try again.");
       } finally {

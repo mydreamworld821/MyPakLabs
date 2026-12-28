@@ -28,7 +28,7 @@ const EmailPreferences = () => {
   const [params] = useSearchParams();
   const raw = params.get("t");
   const token = raw && /^[0-9a-f-]{36}$/i.test(raw) ? raw : null;
-  const { user, loading } = useAuth();
+  const { user, isLoading: loading } = useAuth();
   const queryClient = useQueryClient();
   const key = ["email-preferences", token ?? user?.id ?? "none"];
   const canAsk = Boolean(token) || (!loading && Boolean(user));

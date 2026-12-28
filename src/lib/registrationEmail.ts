@@ -23,3 +23,16 @@ export async function announceRegistration(user: User): Promise<void> {
     // Email problems never get in the way of signing in.
   }
 }
+
+/**
+ * Remembers the signed-in person's verified email address for MyPakLabs announcements,
+ * once per browser session. Never blocks sign-in; they can unsubscribe at /email-preferences.
+ */
+export const rememberContact = async (uid: string) => {
+  const flag = `mpl-contact-${uid}`;
+  try {
+    if (sessionStorage.getItem(flag)) return;
+    const { error } = await invokeFunction("marketing-link", { body: { action: "seen" } });
+    if (!error) sessionStorage.setItem(flag, "1");
+  } catch { /* never blocks sign-in */ }
+};

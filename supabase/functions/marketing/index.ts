@@ -82,8 +82,11 @@ async function every<T>(read: (from: number, to: number) => PromiseLike<{ data: 
 async function loadAudience(db: Db, token: string): Promise<{ people: Person[]; accountsLoaded: boolean }> {
   const provider = (table: string, columns: string) =>
     every<Record<string, string | null>>((from, to) => db.from(table).select(columns).order("id").range(from, to));
-  const [listed, profiles, doctors, nurses, stores, labs, suppressed] = await Promise.all([
-    listAccounts(), profileDetails(token),
+  const [listed, contacts, profiles, doctors, nurses, stores, labs, suppressed] = await Promise.all([
+    listAccounts(),
+    every<{ uid: string; email: string; created_at: string }>((from, to) =>
+      db.from("marketing_contacts").select("uid, email, created_at").order("uid").range(from, to)),
+    profileDetails(token),
     provider("doctors", "id, firebase_uid, email, full_name, city, status, created_at"),
     provider("nurses", "id, firebase_uid, email, full_name, city, status, created_at"),
     provider("medical_stores", "id, firebase_uid, email, owner_name, name, city, status, created_at"),
@@ -97,8 +100,12 @@ async function loadAudience(db: Db, token: string): Promise<{ people: Person[]; 
       firebase_uid: row.firebase_uid, email: row.email, name: name(row), city: row.city, status: row.status,
       created_at: row.created_at, lab_name: row.lab_name ?? null,
     }));
+  // The full account list comes from Firebase when its key is set; otherwise from the addresses
+  // people verified when they signed in.
+  const known = new Set(listed.accounts.map((account) => account.uid));
+  const accounts = [...listed.accounts, ...contacts.filter((contact) => !known.has(contact.uid))];
   const people = buildAudience({
-    accounts: listed.accounts, profiles, suppressed,
+    accounts, profiles, suppressed,
     doctors: rows(doctors, (row) => row.full_name), nurses: rows(nurses, (row) => row.full_name),
     pharmacies: rows(stores, (row) => row.owner_name || row.name), labs: rows(labs, (row) => row.applicant_name),
   });

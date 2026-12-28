@@ -61,11 +61,6 @@ const AudiencePicker = ({ data, loading, value, onChange }: Props) => {
 
   return (
     <div className="space-y-5">
-      {data && !data.accountsLoaded && (
-        <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          The list of sign-in accounts could not be read, so General Customers are missing. Doctors, nurses, pharmacies and lab partners are shown from their applications.
-        </p>
-      )}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <Stat label="Total registered users" value={counts?.registered ?? 0} />
         <Stat label="Eligible email recipients" value={counts?.eligible ?? 0} />

@@ -10,7 +10,7 @@ import { safeUrl, SITE } from "../_shared/marketing/render.ts";
 
 const GIF = Uint8Array.from(atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), (c) => c.charCodeAt(0));
 const Token = z.string().uuid();
-const Body = z.object({ action: z.enum(["status", "unsubscribe", "subscribe"]), token: Token.optional() });
+const Body = z.object({ action: z.enum(["status", "unsubscribe", "subscribe", "seen"]), token: Token.optional() });
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 const masked = (email: string) => email.replace(/^(.{1,2})[^@]*(@.*)$/, "$1•••$2");
@@ -53,6 +53,15 @@ Deno.serve(async (req) => {
     const parsed = Body.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return json({ error: "Invalid request." }, 400);
     const { action, token } = parsed.data;
+
+    // A signed-in person's verified address is remembered, so the admin can reach customers too.
+    if (action === "seen") {
+      const caller = await authenticate(req);
+      if (!caller?.email) return json({ ok: false });
+      await db.from("marketing_contacts").upsert(
+        { uid: caller.uid, email: caller.email, last_seen_at: new Date().toISOString() }, { onConflict: "uid" });
+      return json({ ok: true });
+    }
 
     // Either the private link from an email, or the signed-in person's own verified address.
     let email = "", uid: string | null = null, campaignId: string | null = null, recipientId: string | null = null, campaign = "";

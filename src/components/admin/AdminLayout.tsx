@@ -41,6 +41,12 @@ import {
   Wallet,
   Package,
   Mail,
+  Megaphone,
+  PlusCircle,
+  LayoutTemplate,
+  History,
+  BarChart3,
+  UserMinus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -89,6 +95,18 @@ const navItems = [
   { href: "/admin/app-versions", label: "App Versions", icon: Zap },
   { href: "/admin/users", label: "Users", icon: Users },
   { href: "/admin/email-log", label: "Email Log", icon: Mail },
+];
+
+// Marketing & Notifications: every entry opens one section of the same page.
+const marketingItems = [
+  { tab: "campaigns", label: "Email Campaigns", icon: Megaphone },
+  { tab: "create", label: "Create New Campaign", icon: PlusCircle },
+  { tab: "templates", label: "Campaign Templates", icon: LayoutTemplate },
+  { tab: "audience", label: "Audience Management", icon: Users },
+  { tab: "history", label: "Campaign History", icon: History },
+  { tab: "analytics", label: "Email Analytics", icon: BarChart3 },
+  { tab: "unsubscribes", label: "Unsubscribe Management", icon: UserMinus },
+  { tab: "settings", label: "Marketing Settings", icon: Settings },
 ];
 
 const AdminLayout = ({ children }: AdminLayoutProps) => {
@@ -394,6 +412,25 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
                     </span>
                   )}
                   {isActive && !showBadge && <ChevronRight className="w-4 h-4 ml-auto" />}
+                </Link>
+              );
+            })}
+            <p className="px-3 pt-4 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Marketing &amp; Notifications</p>
+            {marketingItems.map((item) => {
+              const current = new URLSearchParams(location.search).get("tab") ?? "campaigns";
+              const isActive = location.pathname === "/admin/marketing" && current === item.tab;
+              return (
+                <Link
+                  key={item.tab}
+                  to={`/admin/marketing?tab=${item.tab}`}
+                  onClick={() => setIsSidebarOpen(false)}
+                  className={cn(
+                    "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors",
+                    isActive ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                  )}
+                >
+                  <item.icon className="w-5 h-5" />
+                  {item.label}
                 </Link>
               );
             })}

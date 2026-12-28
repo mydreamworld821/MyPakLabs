@@ -1996,6 +1996,28 @@ export type Database = {
         }
         Relationships: []
       }
+      marketing_contacts: {
+        Row: {
+          created_at: string
+          email: string
+          last_seen_at: string
+          uid: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email: string
+          last_seen_at?: string
+          uid: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          last_seen_at?: string
+          uid?: string
+        }
+        Relationships: []
+      }
       marketing_recipients: {
         Row: {
           attempts: number

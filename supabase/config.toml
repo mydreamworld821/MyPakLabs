@@ -40,3 +40,9 @@ verify_jwt = false
 
 [functions.lab-partner]
 verify_jwt = false
+
+[functions.marketing]
+verify_jwt = false
+
+[functions.marketing-link]
+verify_jwt = false

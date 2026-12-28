@@ -78,6 +78,13 @@
       "when": 1798473101556,
       "tag": "0010_lab_partner_applications",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798477145889,
+      "tag": "0011_marketing_email_campaigns",
+      "breakpoints": true
     }
   ]
 }

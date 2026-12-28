@@ -1932,6 +1932,230 @@ export type Database = {
         }
         Relationships: []
       }
+      marketing_campaigns: {
+        Row: {
+          audience: NonNullable<Json>
+          created_at: string
+          created_by: string | null
+          description: string
+          design: NonNullable<Json>
+          id: string
+          link: NonNullable<Json>
+          name: string
+          preview_text: string
+          reply_to: string
+          scheduled_at: string | null
+          sender_name: string
+          sent_at: string | null
+          status: string
+          subject: string
+          template: string | null
+          type: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          audience?: NonNullable<Json>
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          design?: NonNullable<Json>
+          id?: string
+          link?: NonNullable<Json>
+          name: string
+          preview_text?: string
+          reply_to?: string
+          scheduled_at?: string | null
+          sender_name?: string
+          sent_at?: string | null
+          status?: string
+          subject?: string
+          template?: string | null
+          type?: string
+          updated_at?: string
+        }
+        Update: {
+          audience?: NonNullable<Json>
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          design?: NonNullable<Json>
+          id?: string
+          link?: NonNullable<Json>
+          name?: string
+          preview_text?: string
+          reply_to?: string
+          scheduled_at?: string | null
+          sender_name?: string
+          sent_at?: string | null
+          status?: string
+          subject?: string
+          template?: string | null
+          type?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      marketing_recipients: {
+        Row: {
+          attempts: number
+          banner_clicks: number
+          campaign_id: string
+          city: string
+          claimed_at: string | null
+          clicked_at: string | null
+          clicks: number
+          delivery: string | null
+          email: string
+          error: string | null
+          id: string
+          lab_name: string
+          name: string
+          opened_at: string | null
+          provider_message_id: string | null
+          registered_at: string | null
+          role: string
+          sent_at: string | null
+          status: string
+          token: string
+          uid: string | null
+          unsubscribed_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          banner_clicks?: number
+          campaign_id: string
+          city?: string
+          claimed_at?: string | null
+          clicked_at?: string | null
+          clicks?: number
+          delivery?: string | null
+          email: string
+          error?: string | null
+          id?: string
+          lab_name?: string
+          name?: string
+          opened_at?: string | null
+          provider_message_id?: string | null
+          registered_at?: string | null
+          role?: string
+          sent_at?: string | null
+          status?: string
+          token?: string
+          uid?: string | null
+          unsubscribed_at?: string | null
+        }
+        Update: {
+          attempts?: number
+          banner_clicks?: number
+          campaign_id?: string
+          city?: string
+          claimed_at?: string | null
+          clicked_at?: string | null
+          clicks?: number
+          delivery?: string | null
+          email?: string
+          error?: string | null
+          id?: string
+          lab_name?: string
+          name?: string
+          opened_at?: string | null
+          provider_message_id?: string | null
+          registered_at?: string | null
+          role?: string
+          sent_at?: string | null
+          status?: string
+          token?: string
+          uid?: string | null
+          unsubscribed_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketing_recipients_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "marketing_campaigns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      marketing_settings: {
+        Row: {
+          app_link: string
+          button_color: string
+          default_banner: string | null
+          footer: string
+          id: boolean
+          reply_to: string
+          sender_name: string
+          updated_at: string
+          website_link: string
+        }
+        ComputedFields: never
+        Insert: {
+          app_link?: string
+          button_color?: string
+          default_banner?: string | null
+          footer?: string
+          id?: boolean
+          reply_to?: string
+          sender_name?: string
+          updated_at?: string
+          website_link?: string
+        }
+        Update: {
+          app_link?: string
+          button_color?: string
+          default_banner?: string | null
+          footer?: string
+          id?: boolean
+          reply_to?: string
+          sender_name?: string
+          updated_at?: string
+          website_link?: string
+        }
+        Relationships: []
+      }
+      marketing_unsubscribes: {
+        Row: {
+          campaign_id: string | null
+          created_at: string
+          email: string
+          reason: string
+          status: string
+          uid: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          campaign_id?: string | null
+          created_at?: string
+          email: string
+          reason?: string
+          status?: string
+          uid?: string | null
+          updated_at?: string
+        }
+        Update: {
+          campaign_id?: string | null
+          created_at?: string
+          email?: string
+          reason?: string
+          status?: string
+          uid?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketing_unsubscribes_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "marketing_campaigns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       medical_stores: {
         Row: {
           admin_notes: string | null
@@ -3875,6 +4099,28 @@ export type Database = {
       mark_messages_read: {
         Args: { p_room_id: string; p_user_id: string }
         Returns: undefined
+      }
+      marketing_campaign_stats: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          banner_clicks: number
+          bounced: number
+          campaign_id: string
+          cancelled: number
+          clicked: number
+          clicks: number
+          delivered: number
+          failed: number
+          opened: number
+          pending: number
+          recipients: number
+          sent: number
+          unsubscribed: number
+        }[]
+      }
+      marketing_track: {
+        Args: { p_kind: string; p_token: string }
+        Returns: string
       }
       my_related_nurse_ids: {
         Args: Record<PropertyKey, never>

@@ -37,3 +37,8 @@
 ## Nurse leave and occupied-time enforcement
 - [x] Recheck saved leave and weekly availability when submitting, and atomically reject occupied or overlapping nurse visits.
 - [x] Verified with Firebase in the browser: leave/day-off rejection, two simultaneous requests with exactly one winner, overlap after visit-length change, and cancellation release. All 48 tests passed; test bookings removed and schedule restored.
+
+## Open (paused 2026-12-30, nothing built yet)
+- Remove the patient reward wallet from the web app: Profile wallet tab, wallet discount and earned-credit messages on lab, doctor and nurse booking, admin Wallets page and menu item. Waiting on the owner's answer whether the nurse earnings wallet goes too. Keep the saved wallet data.
+- Booking slip link: every new booking (lab, doctor, nurse, pharmacy) gets a private link to a slip page with PDF download, emailed to the patient and the provider.
+- Confirm from email: the provider's email carries a Confirm button whose private link confirms the booking, then alerts and emails the patient. Planned through `push-notify` (links made when the patient announces the booking) and a new public function that changes the booking with the Firebase service account; nurse confirmations must also credit the visit.

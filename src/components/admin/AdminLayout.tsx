@@ -88,7 +88,6 @@ const navItems = [
   { href: "/admin/locations", label: "Locations", icon: MapPin },
   { href: "/admin/reviews", label: "Reviews", icon: MessageSquare },
   { href: "/admin/partners", label: "Partners", icon: Building2 },
-  { href: "/admin/wallets", label: "Wallets", icon: Wallet },
   { href: "/admin/nurse-commissions", label: "Nurse Commissions", icon: Wallet },
   { href: "/admin/lab-reports", label: "Lab Reports", icon: FileText },
   { href: "/admin/legal-pages", label: "Legal Pages", icon: FileText },

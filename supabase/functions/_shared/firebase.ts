@@ -28,7 +28,7 @@ export const offeredPrice = (booking: Record<string, string | number>): number |
 };
 
 // deno-lint-ignore no-explicit-any
-const decode = (value: any): unknown => {
+export const decode = (value: any): unknown => {
   if (!value || typeof value !== "object") return null;
   if ("stringValue" in value) return value.stringValue;
   if ("integerValue" in value) return Number(value.integerValue);

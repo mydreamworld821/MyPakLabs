@@ -28,7 +28,6 @@ import { createNurseVisits, takenNurseTimes } from "@/lib/bookingStore";
 import { MAX_VISITS, pakistanToday, availableVisitTimes, offerTotal, visitDay, visitStart, visitsProblem, slotLength, slotTimes, overlapsBooked, leaveOn, upcomingLeave, leaveLabel, type Visit } from "@/lib/visits";
 import { generateBookingUniqueId } from "@/utils/generateBookingId";
 import { useAuth } from "@/contexts/AuthContext";
-import { useWallet } from "@/hooks/useWallet";
 import { toast } from "sonner";
 import { sendAdminEmailNotification } from "@/utils/adminNotifications";
 import { 
@@ -104,7 +103,6 @@ const NurseDetail = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { addCredits, creditsPerBooking, isEnabled: walletEnabled } = useWallet();
   const [nurse, setNurse] = useState<Nurse | null>(null);
   const [hospitals, setHospitals] = useState<HospitalAffiliation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -393,20 +391,6 @@ const NurseDetail = () => {
         serviceFee: offerTotal(pricePerVisit, ordered.length),
       } as any).catch(console.error);
 
-      // Award wallet credits for booking
-      if (walletEnabled && user) {
-        try {
-          await addCredits.mutateAsync({
-            credits: creditsPerBooking,
-            serviceType: "nursing_booking",
-            referenceId: uniqueId,
-            description: `Nurse booking with ${nurse.full_name}`,
-          });
-          toast.success(`🎉 You earned ${creditsPerBooking} wallet credits!`);
-        } catch (e) {
-          console.error("Failed to add wallet credits:", e);
-        }
-      }
 
       toast.success(ordered.length > 1
         ? `${ordered.length} visits requested! The nurse will review your offer.`

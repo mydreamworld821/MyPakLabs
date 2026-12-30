@@ -24,12 +24,9 @@ import {
 } from "@/components/ui/table";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
-import WalletCard from "@/components/wallet/WalletCard";
-import WalletHistory from "@/components/wallet/WalletHistory";
 import { supabase } from "@/integrations/supabase/client";
 import { attachDirectory, fdb } from "@/lib/firestoreDb";
 import { useAuth } from "@/contexts/AuthContext";
-import { useWallet } from "@/hooks/useWallet";
 import { useDoctorProfile } from "@/hooks/useDoctorProfile";
 import { DoctorLocationManager, type DoctorLocation } from "@/components/doctor/DoctorLocationManager";
 import { toast } from "sonner";
@@ -57,7 +54,6 @@ import {
   Stethoscope,
   Download,
   Printer,
-  Wallet,
   MapPinned,
 } from "lucide-react";
 import { generateBookingPDF } from "@/utils/generateBookingPDF";
@@ -122,31 +118,6 @@ const statusConfig: Record<string, { icon: any; color: string; label: string }> 
   }
 };
 
-// Wallet Section Component
-const WalletSection = () => {
-  const {
-    totalCredits,
-    totalPKR,
-    minimumCredits,
-    creditsPerBooking,
-    isEnabled,
-    transactions,
-    isLoading,
-  } = useWallet();
-
-  return (
-    <div className="space-y-6">
-      <WalletCard
-        totalCredits={totalCredits}
-        totalPKR={totalPKR}
-        minimumCredits={minimumCredits}
-        creditsPerBooking={creditsPerBooking}
-        isEnabled={isEnabled}
-      />
-      <WalletHistory transactions={transactions} isLoading={isLoading} />
-    </div>
-  );
-};
 
 const Profile = () => {
   const navigate = useNavigate();
@@ -707,18 +678,14 @@ const Profile = () => {
 
             {/* Orders & History */}
             <div className="lg:col-span-2">
-              <Tabs defaultValue={isDoctor ? "practice" : "wallet"} className="space-y-4">
-                <TabsList className={`grid w-full ${isDoctor ? 'grid-cols-5' : 'grid-cols-4'}`}>
+              <Tabs defaultValue={isDoctor ? "practice" : "orders"} className="space-y-4">
+                <TabsList className={`grid w-full ${isDoctor ? 'grid-cols-4' : 'grid-cols-3'}`}>
                   {isDoctor && (
                     <TabsTrigger value="practice" className="gap-2">
                       <MapPinned className="w-4 h-4" />
                       <span className="hidden sm:inline">Practice</span>
                     </TabsTrigger>
                   )}
-                  <TabsTrigger value="wallet" className="gap-2">
-                    <Wallet className="w-4 h-4" />
-                    <span className="hidden sm:inline">Wallet</span>
-                  </TabsTrigger>
                   <TabsTrigger value="orders" className="gap-2">
                     <ShoppingCart className="w-4 h-4" />
                     <span className="hidden sm:inline">Orders</span> ({orders.length})
@@ -796,10 +763,6 @@ const Profile = () => {
                     </Card>
                   </TabsContent>
                 )}
-
-                <TabsContent value="wallet">
-                  <WalletSection />
-                </TabsContent>
 
                 <TabsContent value="orders">
                   <Card>

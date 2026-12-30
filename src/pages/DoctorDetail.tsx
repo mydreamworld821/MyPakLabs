@@ -11,7 +11,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { fdb } from "@/lib/firestoreDb";
 import { createAppointment, SLOT_TAKEN } from "@/lib/bookingStore";
 import { useAuth } from "@/contexts/AuthContext";
-import { useWallet } from "@/hooks/useWallet";
 import { toast } from "@/hooks/use-toast";
 import { Input } from "@/components/ui/input";
 import { format, startOfDay } from "date-fns";
@@ -87,7 +86,6 @@ const DoctorDetail = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { addCredits, creditsPerBooking, isEnabled: walletEnabled } = useWallet();
   const [doctor, setDoctor] = useState<Doctor | null>(null);
   const [hospitals, setHospitals] = useState<HospitalAffiliation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -452,24 +450,6 @@ const DoctorDetail = () => {
         locationName: selectedLocation?.location_name,
         locationAddress: selectedLocation?.address || undefined,
       }).catch(console.error);
-
-      // Award wallet credits
-      if (walletEnabled) {
-        try {
-          await addCredits.mutateAsync({
-            credits: creditsPerBooking,
-            serviceType: "doctor_appointment",
-            referenceId: uniqueId,
-            description: `Doctor appointment with Dr. ${doctor.full_name}`,
-          });
-          toast({
-            title: "🎉 Wallet Credits Earned!",
-            description: `You earned ${creditsPerBooking} wallet credits for this booking.`,
-          });
-        } catch (e) {
-          console.error("Failed to add wallet credits:", e);
-        }
-      }
 
       const locationText = selectedLocation ? ` at ${selectedLocation.location_name}` : '';
       toast({

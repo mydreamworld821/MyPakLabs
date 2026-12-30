@@ -155,6 +155,49 @@ export type Database = {
           },
         ]
       }
+      booking_links: {
+        Row: {
+          booking_id: string
+          booking_ids: string[]
+          booking_table: string
+          created_at: string
+          expires_at: string | null
+          id: string
+          patient_email: string | null
+          purpose: string
+          snapshot: NonNullable<Json>
+          token: string
+          used_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          booking_id: string
+          booking_ids: string[]
+          booking_table: string
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          patient_email?: string | null
+          purpose: string
+          snapshot?: NonNullable<Json>
+          token: string
+          used_at?: string | null
+        }
+        Update: {
+          booking_id?: string
+          booking_ids?: string[]
+          booking_table?: string
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          patient_email?: string | null
+          purpose?: string
+          snapshot?: NonNullable<Json>
+          token?: string
+          used_at?: string | null
+        }
+        Relationships: []
+      }
       chat_calls: {
         Row: {
           call_type: Database["public"]["Enums"]["call_type"]

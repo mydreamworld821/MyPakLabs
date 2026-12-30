@@ -1,6 +1,7 @@
 // Lab test booking emails: the request to the lab partner, the "sent to the lab" notice to the
 // patient, and the confirmation to the patient with the lab's details and addresses.
-import { badge, button, e, layout, paragraph, row, SITE, subjectText, table, type Payload, type Rendered } from "./layout.ts";
+import { confirmBlock, slipBlock } from "./booking.ts";
+import { badge, e, layout, paragraph, row, SITE, subjectText, table, type Payload, type Rendered } from "./layout.ts";
 
 const money = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? `PKR ${Math.round(value).toLocaleString("en-US")}` : "");
 const percent = (value: unknown) => (typeof value === "number" && value > 0 ? `${value}%` : "");
@@ -34,10 +35,11 @@ export const labOrderLab = (p: Payload): Rendered => {
       preview: `A patient booked tests at ${subjectText(p.lab_name, "your lab")}. Please confirm it in your Lab Dashboard.`,
       body: [
         paragraph(badge("WAITING FOR YOUR CONFIRMATION")),
-        paragraph("A patient has booked tests at your lab through MyPakLabs. Please open your Lab Dashboard and <strong>confirm</strong> the booking."),
+        paragraph("A patient has booked tests at your lab through MyPakLabs. Press <strong>Confirm booking</strong> below to accept it, or answer it in your Lab Dashboard."),
         table([row("Patient", p.patient_name), row("Patient phone", p.patient_phone),
           row("Age and gender", p.patient_details), row("Location on Google Maps", p.map_link), ...bookingRows(p)]),
-        button("Open Lab Dashboard", `${SITE}/lab-dashboard`),
+        confirmBlock(p),
+        paragraph(`<a href="${SITE}/lab-dashboard" style="color:#00b4d8;font-weight:700;text-decoration:none;">Open Lab Dashboard</a>`),
       ].join(""),
     }),
   };
@@ -56,7 +58,7 @@ export const labOrderRequest = (p: Payload): Rendered => {
         paragraph(badge("WAITING FOR LAB CONFIRMATION")),
         paragraph("We have sent your lab test booking to the lab. You will get another email with the lab's address as soon as the lab confirms it."),
         table(bookingRows(p)),
-        button("View My Bookings", `${SITE}/my-bookings`),
+        slipBlock(p),
       ].join(""),
     }),
   };
@@ -79,7 +81,7 @@ export const labOrderConfirmed = (p: Payload): Rendered => {
         table(bookingRows(p)),
         `<h2 style="margin:20px 0 0;color:#0b3b5a;font-size:16px;">Lab details and address</h2>`,
         table(labRows(p)),
-        button("View My Bookings", `${SITE}/my-bookings`),
+        slipBlock(p),
       ].join(""),
     }),
   };

@@ -15,7 +15,6 @@ export const ADMIN_TABLES = new Set([
   "health_posts", "health_post_comments", "cities", "provinces",
   "service_cards", "quick_access_services", "homepage_sections", "hero_settings",
   "page_layout_settings", "legal_pages", "app_versions",
-  "wallets", "wallet_transactions", "wallet_settings",
   "nurse_wallets", "nurse_wallet_transactions", "nurse_commission_payments", "commission_settings",
   "user_roles", "user_notifications",
 ]);
@@ -111,7 +110,7 @@ const FILTERS = new Set([
 const SHAPING = new Set(["select", "order", "limit", "range", "single", "maybeSingle"]);
 const WRITES = new Set(["insert", "update", "upsert", "delete"]);
 
-const ADMIN_RPCS = new Set(["add_wallet_credits", "deduct_wallet_credits", "add_nurse_earnings"]);
+const ADMIN_RPCS = new Set(["add_nurse_earnings"]);
 const MODERATOR_RPCS = new Set(["add_nurse_earnings"]);
 
 export type Role = { isAdmin: boolean; isModerator: boolean };

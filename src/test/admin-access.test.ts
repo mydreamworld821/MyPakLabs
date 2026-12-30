@@ -11,12 +11,15 @@ const read: Call[] = [["select", ["*"]]];
 describe("staff data gateway", () => {
   it("refuses people who are not staff", () => {
     expect(checkQuery(patient, "labs", read)).toBe("Staff only.");
-    expect(checkRpc(patient, "add_wallet_credits")).not.toBeNull();
+    expect(checkRpc(patient, "add_nurse_earnings")).not.toBeNull();
   });
   it("lets an admin read and change the data the panel manages", () => {
     expect(checkQuery(admin, "labs", read)).toBeNull();
     expect(checkQuery(admin, "labs", [["update", [{ name: "x" }]], ["eq", ["id", "1"]]])).toBeNull();
-    expect(checkRpc(admin, "add_wallet_credits")).toBeNull();
+    expect(checkRpc(admin, "add_nurse_earnings")).toBeNull();
+    // The patient reward wallet is switched off, so nobody can change credits.
+    expect(checkRpc(admin, "add_wallet_credits")).not.toBeNull();
+    expect(checkQuery(admin, "wallets", read)).not.toBeNull();
   });
   it("never changes or deletes every record at once", () => {
     expect(checkQuery(admin, "labs", [["delete", []]])).toBe("Refusing to change every record.");

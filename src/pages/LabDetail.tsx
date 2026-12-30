@@ -12,14 +12,12 @@ import TestSelector from "@/components/labs/TestSelector";
 import PrescriptionUploader from "@/components/labs/PrescriptionUploader";
 import BranchesSection from "@/components/labs/BranchesSection";
 import HealthPackagesSection from "@/components/labs/HealthPackagesSection";
-import WalletRedemption from "@/components/wallet/WalletRedemption";
 import CollectionChoice, { type CollectionMode } from "@/components/labs/CollectionChoice";
 import { createLabOrder, SLOT_TAKEN } from "@/lib/bookingStore";
 import { collectionCharge, collectionProblem, dayLabel, slotLabel, type CollectionDetails } from "@/lib/labCollection";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePrescriptionUpload } from "@/hooks/usePrescriptionUpload";
 import { useAuth } from "@/contexts/AuthContext";
-import { useWallet } from "@/hooks/useWallet";
 import { supabase } from "@/integrations/supabase/client";
 import { fdb } from "@/lib/firestoreDb";
 import { generateLabId } from "@/utils/generateLabId";
@@ -45,7 +43,6 @@ import {
   ChevronDown,
   Search,
   Map,
-  Wallet,
   Package,
   Hourglass,
   Home,
@@ -137,7 +134,6 @@ const LabDetail = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { uploadPrescription, isUploading } = usePrescriptionUpload();
-  const { addCredits, deductCredits, creditsPerBooking, isEnabled: walletEnabled } = useWallet();
   const queryClient = useQueryClient();
   const [isBooking, setIsBooking] = useState(false);
   const [collectionMode, setCollectionMode] = useState<CollectionMode>("visit");
@@ -156,8 +152,6 @@ const LabDetail = () => {
   const [uniqueId, setUniqueId] = useState("");
   const [isSavingPrescription, setIsSavingPrescription] = useState(false);
   const [prescriptionSaved, setPrescriptionSaved] = useState(false);
-  const [walletDiscount, setWalletDiscount] = useState(0);
-  const [walletCreditsUsed, setWalletCreditsUsed] = useState(0);
   const [userProfile, setUserProfile] = useState<{
     full_name: string | null;
     phone: string | null;
@@ -366,7 +360,7 @@ const LabDetail = () => {
   const totalOriginal = testsOriginal + packagesOriginal;
   const totalDiscounted = testsDiscounted + packagesTotal;
   const totalSavings = (testsOriginal - testsDiscounted) + packagesSavings;
-  const finalTotal = Math.max(0, totalDiscounted - walletDiscount);
+  const finalTotal = Math.max(0, totalDiscounted);
   // Home sample collection adds the lab's own charge (which may be zero) on top of the discounted tests.
   const isHome = collectionMode === "home" && !!lab.home_collection_enabled;
   const homeCharge = isHome ? collectionCharge(lab) : 0;
@@ -470,7 +464,7 @@ const LabDetail = () => {
           collection_time: collection.collection_time,
           collection_slot_minutes: lab.home_collection_slot_minutes ?? 60,
         } : {}),
-        notes: walletDiscount > 0 ? `Wallet discount: PKR ${walletDiscount} (${walletCreditsUsed} credits used)` : null
+        notes: null
       };
 
       console.log("Order data to insert:", orderData);
@@ -538,27 +532,6 @@ const LabDetail = () => {
           day: '2-digit' 
         }),
       }).catch(console.error);
-
-      // Deduct wallet credits if used
-      if (walletCreditsUsed > 0) {
-        await deductCredits.mutateAsync({
-          credits: walletCreditsUsed,
-          serviceType: "lab_discount",
-          referenceId: newId,
-          description: `Discount on lab test booking at ${lab.name}`,
-        });
-      }
-
-      // Award credits for booking
-      if (walletEnabled) {
-        await addCredits.mutateAsync({
-          credits: creditsPerBooking,
-          serviceType: "lab_test",
-          referenceId: newId,
-          description: `Lab test booking at ${lab.name}`,
-        });
-        toast.success(`🎉 You earned ${creditsPerBooking} wallet credits!`);
-      }
 
       setBookingConfirmed(true);
       toast.success("Booking request sent. Waiting for the lab's approval.");
@@ -1110,16 +1083,6 @@ const LabDetail = () => {
                               )}
                             </>
                           )}
-                          {walletDiscount > 0 && (
-                            <div className="flex justify-between text-xs sm:text-sm">
-                              <span className="text-muted-foreground flex items-center gap-1">
-                                <Wallet className="w-3 h-3" /> Wallet Discount
-                              </span>
-                              <span className="text-green-600">
-                                - Rs. {walletDiscount.toLocaleString()}
-                              </span>
-                            </div>
-                          )}
                           {isHome && (
                             <div className="flex justify-between text-xs sm:text-sm">
                               <span className="text-muted-foreground flex items-center gap-1">
@@ -1138,24 +1101,8 @@ const LabDetail = () => {
 
                         {totalSavings > 0 && (
                           <Badge variant="success" className="w-full justify-center py-1.5 text-xs">
-                            You save Rs. {(totalSavings + walletDiscount).toLocaleString()}!
+                            You save Rs. {totalSavings.toLocaleString()}!
                           </Badge>
-                        )}
-
-                        {/* Wallet Redemption */}
-                        {user && (
-                          <WalletRedemption
-                            maxDiscount={totalDiscounted}
-                            appliedDiscount={walletDiscount}
-                            onApplyDiscount={(discount, credits) => {
-                              setWalletDiscount(discount);
-                              setWalletCreditsUsed(credits);
-                            }}
-                            onRemoveDiscount={() => {
-                              setWalletDiscount(0);
-                              setWalletCreditsUsed(0);
-                            }}
-                          />
                         )}
 
                         <CollectionChoice

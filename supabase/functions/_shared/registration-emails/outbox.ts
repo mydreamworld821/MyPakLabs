@@ -10,6 +10,7 @@ import { pharmacyApplication } from "./pharmacy-application.ts";
 import { welcome } from "./welcome.ts";
 import { providerDecision } from "./provider-decision.ts";
 import { labOrderConfirmed, labOrderLab, labOrderRequest } from "./lab-order.ts";
+import { bookingConfirmed, bookingProvider, bookingRequest } from "./booking.ts";
 
 // deno-lint-ignore no-explicit-any
 type Admin = any;
@@ -30,6 +31,9 @@ export const TEMPLATES = {
   "lab-order-lab": (p: Payload, _a: Audience) => labOrderLab(p),
   "lab-order-request": (p: Payload, _a: Audience) => labOrderRequest(p),
   "lab-order-confirmed": (p: Payload, _a: Audience) => labOrderConfirmed(p),
+  "booking-provider": (p: Payload, _a: Audience) => bookingProvider(p),
+  "booking-request": (p: Payload, _a: Audience) => bookingRequest(p),
+  "booking-confirmed": (p: Payload, _a: Audience) => bookingConfirmed(p),
 } satisfies Record<string, (p: Payload, a: Audience) => Rendered>;
 export type Template = keyof typeof TEMPLATES;
 

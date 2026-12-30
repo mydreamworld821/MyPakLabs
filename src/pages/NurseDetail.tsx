@@ -48,6 +48,11 @@ import {
   MessageCircle,
   CalendarPlus,
   X,
+  Plus,
+  Check,
+  Upload,
+  ShieldCheck,
+  LocateFixed,
   Building2
 } from "lucide-react";
 import HospitalBadges from "@/components/HospitalBadges";
@@ -177,12 +182,22 @@ const NurseDetail = () => {
   // Times this nurse already has booked on the chosen days are shown as taken.
   useEffect(() => {
     if (!nurse || !user || !showBookingDialog) return;
-    for (const day of new Set(visitDates.split(",").filter(Boolean))) {
-      // Visits booked under any visit length count, so a changed length never double-books.
-      takenNurseTimes(nurse.id, day, [...new Set([30, 45, 60].flatMap(slotTimes))]).then((times) =>
-        setTakenTimes((current) => ({ ...current, [day]: times })))
-        .catch(() => toast.error("Booked times could not be checked. Availability will be checked again when you submit."));
-    }
+    let warned = false;
+    const check = () => {
+      for (const day of new Set(visitDates.split(",").filter(Boolean))) {
+        // Visits booked under any visit length count, so a changed length never double-books.
+        takenNurseTimes(nurse.id, day, [...new Set([30, 45, 60].flatMap(slotTimes))]).then((times) =>
+          setTakenTimes((current) => ({ ...current, [day]: times })))
+          .catch(() => {
+            if (!warned) toast.error("Booked times could not be checked. Availability will be checked again when you submit.");
+            warned = true;
+          });
+      }
+    };
+    check();
+    // Keep the booked times live while the form is open, so a time another patient just took shows as booked.
+    const timer: ReturnType<typeof setInterval> = setInterval(check, 15000);
+    return () => clearInterval(timer);
   }, [nurse, user, visitDates, showBookingDialog]);
 
   const setVisit = (index: number, patch: Partial<Visit>) =>
@@ -226,6 +241,11 @@ const NurseDetail = () => {
     fetchNurse();
     fetchHospitalAffiliations();
   }, [id]);
+
+  // Opening the booking form reloads the nurse, so the fee, services and open times are current.
+  useEffect(() => {
+    if (showBookingDialog) fetchNurse();
+  }, [showBookingDialog]);
 
   const fetchNurse = async () => {
     if (!id) return;
@@ -809,217 +829,342 @@ const NurseDetail = () => {
 
                   {/* Booking Dialog */}
                   <Dialog open={showBookingDialog} onOpenChange={setShowBookingDialog}>
-                    <DialogContent className="max-w-lg max-h-[85dvh] overflow-y-auto">
-                      <DialogHeader>
-                        <DialogTitle className="text-base">Book Single or Multiple Visits</DialogTitle>
+                    <DialogContent className="flex h-[100dvh] max-h-[100dvh] w-full max-w-none flex-col gap-0 overflow-hidden p-0 sm:h-[92dvh] sm:max-w-md sm:rounded-2xl sm:p-0 [&>button]:hidden">
+                      <DialogHeader className="flex-row items-center justify-between gap-3 space-y-0 border-b bg-background px-4 py-3 text-left">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <button
+                            type="button"
+                            aria-label="Go back"
+                            onClick={() => setShowBookingDialog(false)}
+                            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border bg-background text-foreground transition-colors hover:bg-muted"
+                          >
+                            <ArrowLeft className="h-5 w-5" />
+                          </button>
+                          <div className="min-w-0">
+                            <DialogTitle className="text-base font-bold leading-tight">Book Single or Multiple Visits</DialogTitle>
+                            <p className="truncate text-xs text-muted-foreground">with {nurse.full_name}</p>
+                          </div>
+                        </div>
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground">
+                          <Clock className="h-3.5 w-3.5 text-primary" />
+                          PKT
+                        </span>
                       </DialogHeader>
-                      <div className="space-y-3">
-                        <div className="space-y-2">
-                          <Label className="text-xs">Visits * <span className="text-muted-foreground">(date and time of each visit)</span></Label>
+
+                      <div className="relative min-h-0 flex-1 space-y-7 overflow-y-auto bg-muted/30 px-4 py-5">
+                        {/* 1. Visits */}
+                        <section className="space-y-3">
+                          <div>
+                            <div className="flex items-baseline justify-between gap-2">
+                              <h3 className="text-sm font-bold">Visits *</h3>
+                              <span className="text-xs text-muted-foreground">date and time of each visit</span>
+                            </div>
+                            <p className="mt-1 text-xs text-muted-foreground">All times are Pakistan time (PKT). Add a separate date and time for every visit.</p>
+                          </div>
                           {visits.map((visit, index) => {
                             const today = pakistanToday();
                             const taken = takenTimes[visit.date] || [];
+                            const times = availableVisitTimes(nurse, visit.date);
+                            const leave = leaveOn(nurse.leave_days, visit.date);
                             return (
-                              <div key={index} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-center" data-testid={`visit-${index + 1}`}>
-                                <Input
-                                  type="date"
-                                  aria-label={`Visit ${index + 1} date`}
-                                  value={visit.date}
-                                  onChange={(e) => setVisit(index, { date: e.target.value, time: "" })}
-                                  min={today}
-                                  className="text-xs h-8"
-                                />
-                                <Select value={visit.time} onValueChange={(v) => setVisit(index, { time: v })} disabled={!visit.date}>
-                                  <SelectTrigger className="text-xs h-8" aria-label={`Visit ${index + 1} time`}>
-                                    <SelectValue placeholder="Time" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {availableVisitTimes(nurse, visit.date).map((time) => {
-                                      const start = visit.date ? visitStart(visit.date, time) : null;
-                                      const past = !!start && start.getTime() <= Date.now();
-                                      const chosen = visits.some((other, i) => i !== index && other.date === visit.date && other.time === time);
-                                      const booked = overlapsBooked(time, slotLength(nurse.slot_minutes), taken);
-                                      return (
-                                        <SelectItem key={time} value={time} disabled={past || chosen || booked} className="text-xs">
-                                          {time}{booked ? " — booked" : ""}
-                                        </SelectItem>
-                                      );
-                                    })}
-                                    {availableVisitTimes(nurse, visit.date).length === 0 && <p className="p-2 text-xs text-muted-foreground">
-                                      {leaveOn(nurse.leave_days, visit.date) ? `On leave — ${leaveOn(nurse.leave_days, visit.date)!.reason}. Choose another date.` : "Not available on this day. Choose another date."}
-                                    </p>}
-                                  </SelectContent>
-                                </Select>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8"
-                                  aria-label={`Remove visit ${index + 1}`}
-                                  disabled={visits.length === 1}
-                                  onClick={() => setVisits((current) => current.filter((_, i) => i !== index))}
-                                >
-                                  <X className="w-4 h-4" />
-                                </Button>
-                                {visit.date && visit.time && (
-                                  <p className="col-span-3 text-[11px] text-muted-foreground -mt-1">
-                                    Visit {index + 1}: {visitDay(visit.date)} at {visit.time}
+                              <article key={index} className="space-y-3 rounded-xl border bg-card p-4" data-testid={`visit-${index + 1}`}>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-sm font-semibold text-foreground">Visit {index + 1}</span>
+                                  {visits.length > 1 ? (
+                                    <button
+                                      type="button"
+                                      aria-label={`Remove visit ${index + 1}`}
+                                      onClick={() => setVisits((current) => current.filter((_, i) => i !== index))}
+                                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10"
+                                    >
+                                      <X className="h-3.5 w-3.5" />
+                                      Remove
+                                    </button>
+                                  ) : (
+                                    <span className="text-xs tabular-nums text-muted-foreground">PKT (UTC+5)</span>
+                                  )}
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                  <label className="space-y-1">
+                                    <span className="text-xs font-medium text-muted-foreground">Date</span>
+                                    <Input
+                                      type="date"
+                                      aria-label={`Visit ${index + 1} date`}
+                                      value={visit.date}
+                                      onChange={(e) => setVisit(index, { date: e.target.value, time: "" })}
+                                      min={today}
+                                      className="h-11 tabular-nums"
+                                    />
+                                  </label>
+                                  <div className="space-y-1">
+                                    <span className="text-xs font-medium text-muted-foreground">Time (PKT)</span>
+                                    <Select value={visit.time} onValueChange={(v) => setVisit(index, { time: v })} disabled={!visit.date}>
+                                      <SelectTrigger className="h-11 tabular-nums" aria-label={`Visit ${index + 1} time`}>
+                                        <SelectValue placeholder={visit.date ? "Choose time" : "Pick date first"} />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        {times.map((time) => {
+                                          const start = visit.date ? visitStart(visit.date, time) : null;
+                                          const past = !!start && start.getTime() <= Date.now();
+                                          const chosen = visits.some((other, i) => i !== index && other.date === visit.date && other.time === time);
+                                          const booked = overlapsBooked(time, slotLength(nurse.slot_minutes), taken);
+                                          return (
+                                            <SelectItem key={time} value={time} disabled={past || chosen || booked}>
+                                              {time}{booked ? " — booked" : ""}
+                                            </SelectItem>
+                                          );
+                                        })}
+                                        {times.length === 0 && <p className="p-2 text-xs text-muted-foreground">
+                                          {leave ? `On leave — ${leave.reason}. Choose another date.` : "Not available on this day. Choose another date."}
+                                        </p>}
+                                      </SelectContent>
+                                    </Select>
+                                  </div>
+                                </div>
+                                {visit.date && times.length === 0 && (
+                                  <p className="text-xs text-destructive">
+                                    {leave ? `The nurse is on leave on this date (${leave.reason}). Choose another date.` : "The nurse is not available on this day. Choose another date."}
                                   </p>
                                 )}
-                              </div>
+                                {visit.date && visit.time && (
+                                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                    <CheckCircle className="h-3.5 w-3.5 text-primary" />
+                                    {visitDay(visit.date)} at {visit.time}
+                                  </p>
+                                )}
+                              </article>
                             );
                           })}
-                          <p className="text-xs text-muted-foreground">All times are Pakistan time (PKT). Add a separate date and time for every visit.</p>
                           {visits.length < MAX_VISITS && (
                             <Button
                               type="button"
                               variant="outline"
-                              size="sm"
-                              className="w-full text-xs h-8"
+                              className="h-11 w-full border-primary/50 text-foreground hover:bg-primary/5 hover:text-foreground"
                               onClick={() => setVisits((current) => [...current, { date: "", time: "" }])}
                             >
-                              <CalendarPlus className="w-4 h-4 mr-1" />
+                              <Plus className="mr-2 h-4 w-4 text-primary" />
                               Add another visit
                             </Button>
                           )}
-                        </div>
+                        </section>
 
-                        <div>
-                          <Label className="text-xs">Your Name *</Label>
-                          <Input
-                            value={bookingForm.patient_name}
-                            onChange={(e) => setBookingForm(prev => ({ ...prev, patient_name: e.target.value }))}
-                            placeholder="Enter your full name"
-                            className="text-xs h-8"
-                          />
-                        </div>
-                        <div>
-                          <Label className="text-xs">
-                            Phone Number * <span className="text-muted-foreground">(from your profile)</span>
-                          </Label>
-                          <Input
-                            value={bookingForm.patient_phone}
-                            onChange={(e) => setBookingForm(prev => ({ ...prev, patient_phone: e.target.value }))}
-                            placeholder="03XX-XXXXXXX"
-                            className="text-xs h-8"
-                          />
-                        </div>
-                        <div>
-                          <Label className="text-xs" htmlFor="visit-address">Address</Label>
-                          <Input
-                            id="visit-address"
-                            value={bookingForm.patient_address}
-                            onChange={(e) => setBookingForm(prev => ({ ...prev, patient_address: e.target.value }))}
-                            placeholder="Your home address for visit"
-                            maxLength={300}
-                            className="text-xs h-8"
-                          />
-                          <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                            <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={fetchLocation} disabled={locating}>
-                              {locating ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <MapPin className="w-3 h-3 mr-1" />}
-                              {position ? "Update my GPS location" : "Use my current GPS location"}
+                        {/* 2. Patient and contact */}
+                        <section className="space-y-3">
+                          <h3 className="text-sm font-bold">Patient &amp; Contact Details</h3>
+                          <div className="space-y-4 rounded-xl border bg-card p-4">
+                            <div className="space-y-1">
+                              <Label htmlFor="visit-name" className="text-xs font-medium">Your Name *</Label>
+                              <Input
+                                id="visit-name"
+                                value={bookingForm.patient_name}
+                                onChange={(e) => setBookingForm(prev => ({ ...prev, patient_name: e.target.value }))}
+                                placeholder="Enter full name"
+                                className="h-11"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <Label htmlFor="visit-phone" className="text-xs font-medium">
+                                Phone Number * <span className="text-muted-foreground">(from your profile)</span>
+                              </Label>
+                              <div className="relative">
+                                <ShieldCheck className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
+                                <Input
+                                  id="visit-phone"
+                                  type="tel"
+                                  inputMode="tel"
+                                  value={bookingForm.patient_phone}
+                                  onChange={(e) => setBookingForm(prev => ({ ...prev, patient_phone: e.target.value }))}
+                                  placeholder="03XX-XXXXXXX"
+                                  className="h-11 bg-muted/50 pl-9 tabular-nums"
+                                />
+                              </div>
+                              {user && !userProfile?.phone && (
+                                <p className="text-xs text-muted-foreground">No phone number is saved in your profile yet. Enter it here.</p>
+                              )}
+                            </div>
+                          </div>
+                        </section>
+
+                        {/* 3. Address and GPS */}
+                        <section className="space-y-3">
+                          <h3 className="text-sm font-bold">Address</h3>
+                          <div className="space-y-3 rounded-xl border bg-card p-4">
+                            <div className="space-y-1">
+                              <Label htmlFor="visit-address" className="text-xs font-medium">Home Address</Label>
+                              <Textarea
+                                id="visit-address"
+                                rows={2}
+                                value={bookingForm.patient_address}
+                                onChange={(e) => setBookingForm(prev => ({ ...prev, patient_address: e.target.value }))}
+                                placeholder="House number, street, sector or block, city"
+                                maxLength={300}
+                              />
+                            </div>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="h-11 w-full border-primary/50 bg-primary/10 text-foreground hover:bg-primary/15 hover:text-foreground"
+                              onClick={fetchLocation}
+                              disabled={locating}
+                            >
+                              {locating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LocateFixed className="mr-2 h-4 w-4 text-primary" />}
+                              {locating ? "Finding your location..." : position ? "Update my GPS location" : "Use my current GPS location"}
                             </Button>
                             {position && (
-                              <>
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-primary/10 px-3 py-2 text-xs text-foreground">
+                                <span className="inline-flex items-center gap-1.5 font-medium tabular-nums">
+                                  <CheckCircle className="h-4 w-4 text-primary" />
+                                  GPS pinned · {position.lat.toFixed(4)}, {position.lng.toFixed(4)}
+                                </span>
                                 <a
                                   href={mapsLink({ patient_lat: position.lat, patient_lng: position.lng })!}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="text-xs text-primary hover:underline"
+                                  className="underline"
                                 >
                                   View on Google Maps
                                 </a>
-                                <button type="button" className="text-xs text-muted-foreground hover:underline" onClick={() => setPosition(null)}>
+                                <button type="button" className="text-muted-foreground hover:underline" onClick={() => setPosition(null)}>
                                   Remove
                                 </button>
-                              </>
+                              </div>
                             )}
-                          </div>
-                          <p className="text-[11px] text-muted-foreground mt-1">
-                            {position ? "Location saved. The nurse can open it in Google Maps for directions." : "Add your GPS location so the nurse can find your home easily."}
-                          </p>
-                        </div>
-                        <div>
-                          <Label className="text-xs">Service Needed * <span className="text-muted-foreground">(choose one or more)</span></Label>
-                          <div className="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto rounded-md border p-2">
-                            {nurse.services_offered?.map((service) => (
-                              <label key={service} className="flex items-center gap-2 text-xs cursor-pointer">
-                                <Checkbox
-                                  checked={bookingForm.services_needed.includes(service)}
-                                  onCheckedChange={() => toggleService(service)}
-                                />
-                                {service}
-                              </label>
-                            ))}
-                          </div>
-                          {bookingForm.services_needed.length > 0 && (
-                            <p className="text-[11px] text-muted-foreground mt-1">
-                              {bookingForm.services_needed.length} selected: {serviceLabel(bookingForm.services_needed)}
+                            <p className="text-xs text-muted-foreground">
+                              {position ? "Location saved. The nurse can open it in Google Maps for directions." : "Add your GPS location so the nurse can find your home easily."}
                             </p>
-                          )}
-                        </div>
-                        <div>
-                          <Label className="text-xs" htmlFor="visit-prescription">Prescription <span className="text-muted-foreground">(optional, picture or PDF, up to 2 MB)</span></Label>
-                          <Input
-                            id="visit-prescription"
-                            type="file"
-                            accept="image/*,application/pdf"
-                            className="text-xs h-8"
-                            onChange={(e) => { choosePrescription(e.target.files?.[0]); e.target.value = ""; }}
-                          />
-                          {prescription && (
-                            <p className="text-[11px] text-muted-foreground mt-1 flex items-center gap-2">
-                              Attached: {prescription.name}
-                              <button type="button" className="hover:underline" onClick={() => setPrescription(null)}>Remove</button>
-                            </p>
-                          )}
-                        </div>
-                        <div>
-                          <Label className="text-xs" htmlFor="visit-offer">Your offer for one visit (PKR) *</Label>
-                          <Input
-                            id="visit-offer"
-                            type="number"
-                            min={1}
-                            value={offer}
-                            onChange={(e) => setOffer(e.target.value)}
-                            disabled={nurse.fee_negotiable === false}
-                            className="text-xs h-8"
-                          />
-                          <div className="flex items-center justify-between mt-2 p-2 rounded-md bg-muted text-xs">
-                            <span>{visits.length} {visits.length === 1 ? "visit" : "visits"} × PKR {pricePerVisit.toLocaleString()}</span>
-                            <span className="font-semibold" data-testid="offer-total">
-                              Total PKR {offerTotal(pricePerVisit, visits.length).toLocaleString()}
+                          </div>
+                        </section>
+
+                        {/* 4. Services */}
+                        <section className="space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <div>
+                              <h3 className="text-sm font-bold">Service Needed *</h3>
+                              <span className="text-xs text-muted-foreground">choose one or more</span>
+                            </div>
+                            <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium tabular-nums text-foreground" data-testid="service-count">
+                              {bookingForm.services_needed.length} selected
                             </span>
                           </div>
-                          {nurse.fee_negotiable === false && (
-                            <p className="text-[11px] text-muted-foreground mt-1">This nurse's fee is fixed.</p>
+                          <div className="flex flex-wrap gap-2" role="group" aria-label="Nursing services">
+                            {nurse.services_offered?.map((service) => {
+                              const picked = bookingForm.services_needed.includes(service);
+                              return (
+                                <button
+                                  key={service}
+                                  type="button"
+                                  aria-pressed={picked}
+                                  onClick={() => toggleService(service)}
+                                  className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 py-2 text-left text-sm font-medium transition-colors ${
+                                    picked
+                                      ? "border-primary bg-primary/10 text-foreground"
+                                      : "border-border bg-card text-foreground hover:bg-muted"
+                                  }`}
+                                >
+                                  {picked && <Check className="h-4 w-4 shrink-0 text-primary" />}
+                                  {service}
+                                </button>
+                              );
+                            })}
+                            {!nurse.services_offered?.length && (
+                              <p className="text-xs text-muted-foreground">This nurse has not listed any services yet.</p>
+                            )}
+                          </div>
+                        </section>
+
+                        {/* 5. Prescription */}
+                        <section className="space-y-3">
+                          <h3 className="text-sm font-bold">Prescription</h3>
+                          <label
+                            htmlFor="visit-prescription"
+                            className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-dashed border-primary/40 bg-card px-4 py-5 text-center transition-colors hover:bg-primary/5"
+                          >
+                            <input
+                              id="visit-prescription"
+                              type="file"
+                              accept="image/*,application/pdf"
+                              className="sr-only"
+                              onChange={(e) => { choosePrescription(e.target.files?.[0]); e.target.value = ""; }}
+                            />
+                            <Upload className="h-6 w-6 text-primary" />
+                            <span className="max-w-full truncate text-sm font-semibold text-foreground">
+                              {prescription ? prescription.name : "Upload prescription"}
+                            </span>
+                            <span className="text-xs text-muted-foreground">optional, picture or PDF, up to 2 MB</span>
+                          </label>
+                          {prescription && (
+                            <button type="button" className="text-xs text-destructive hover:underline" onClick={() => setPrescription(null)}>
+                              Remove prescription
+                            </button>
                           )}
-                        </div>
-                        <div>
-                          <Label className="text-xs">Additional Notes</Label>
+                        </section>
+
+                        {/* 6. Offer */}
+                        <section className="space-y-3">
+                          <h3 className="text-sm font-bold">Your offer for one visit (PKR) *</h3>
+                          <div className="space-y-3 rounded-xl border bg-card p-4">
+                            <div className="space-y-1">
+                              <Label htmlFor="visit-offer" className="text-xs font-medium text-muted-foreground">Amount per visit</Label>
+                              <div className="relative">
+                                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted-foreground">PKR</span>
+                                <Input
+                                  id="visit-offer"
+                                  type="number"
+                                  inputMode="numeric"
+                                  min={1}
+                                  value={offer}
+                                  onChange={(e) => setOffer(e.target.value)}
+                                  disabled={nurse.fee_negotiable === false}
+                                  className="h-11 pl-12 text-base font-semibold tabular-nums"
+                                />
+                              </div>
+                              {nurse.fee_negotiable === false && (
+                                <p className="text-xs text-muted-foreground">This nurse's fee is fixed.</p>
+                              )}
+                            </div>
+                            <div className="flex items-center justify-between rounded-lg bg-primary/10 px-3 py-2.5 text-sm">
+                              <span className="tabular-nums text-muted-foreground">
+                                {visits.length} {visits.length === 1 ? "visit" : "visits"} × PKR {pricePerVisit.toLocaleString()}
+                              </span>
+                              <span className="font-bold tabular-nums text-foreground" data-testid="offer-total">
+                                Total PKR {offerTotal(pricePerVisit, visits.length).toLocaleString()}
+                              </span>
+                            </div>
+                          </div>
+                        </section>
+
+                        {/* 7. Notes */}
+                        <section className="space-y-3">
+                          <Label htmlFor="visit-notes" className="text-sm font-bold">Additional Notes</Label>
                           <Textarea
+                            id="visit-notes"
                             value={bookingForm.notes}
                             onChange={(e) => setBookingForm(prev => ({ ...prev, notes: e.target.value }))}
-                            placeholder="Any specific requirements or health conditions..."
-                            className="text-xs"
-                            rows={2}
+                            placeholder="Patient condition, gate instructions, or supplies available at home..."
+                            rows={3}
+                            className="bg-card"
                           />
+                        </section>
+                      </div>
+
+                      {/* Sticky total and submit */}
+                      <div className="space-y-3 border-t bg-background px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-4px_12px_-6px_hsl(var(--foreground)/0.15)]">
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="tabular-nums text-muted-foreground">
+                            {visits.length} {visits.length === 1 ? "visit" : "visits"} × PKR {pricePerVisit.toLocaleString()}
+                          </span>
+                          <span className="text-base font-bold tabular-nums">
+                            Total PKR {offerTotal(pricePerVisit, visits.length).toLocaleString()}
+                          </span>
                         </div>
-                        <Button 
-                          className="w-full bg-rose-600 hover:bg-rose-700"
-                          onClick={handleSubmitBooking}
-                          disabled={submittingBooking}
-                        >
+                        <Button className="h-12 w-full text-base font-semibold" onClick={handleSubmitBooking} disabled={submittingBooking}>
                           {submittingBooking ? (
                             <>
-                              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                               Submitting...
                             </>
                           ) : (
-                            <>
-                              <CheckCircle className="w-4 h-4 mr-2" />
-                              Submit Booking Request
-                            </>
+                            "Submit Booking Request"
                           )}
                         </Button>
                       </div>

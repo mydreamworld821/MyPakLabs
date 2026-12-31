@@ -122,10 +122,12 @@ export default function NurseEmergencyFeed() {
   // Only an approved nurse may open the feed.
   useEffect(() => {
     if (!user || nurseLoading) return;
-    if (!myNurse || myNurse.status !== "approved") {
+    if (!myNurse || myNurse.status !== "approved" || myNurse.is_active === false) {
       toast({
         title: "Access Denied",
-        description: "Only approved nurses can access emergency requests",
+        description: myNurse?.status === "approved"
+          ? "Your profile is offline right now, so emergency requests are paused"
+          : "Only approved nurses can access emergency requests",
         variant: "destructive",
       });
       setLoading(false);

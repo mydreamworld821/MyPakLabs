@@ -7,6 +7,7 @@ import { z } from "npm:zod@3";
 import { authenticate, isUuid } from "../_shared/caller.ts";
 import { firebaseRecord } from "../_shared/firebase.ts";
 import { sendToUsers } from "../_shared/push.ts";
+import { syncAllNurseAccess } from "../_shared/nurseAccess.ts";
 import { EMERGENCY_EVENTS, emergencyAlert, emergencyAudience } from "./emergency.ts";
 import { labOrderEmails } from "./orderEmails.ts";
 import { BOOKING_TABLES, bookingAlert, bookingRecipients, type BookingTable, type Recipient } from "./content.ts";
@@ -109,9 +110,10 @@ Deno.serve(async (req) => {
 
       let userIds: string[] = [];
       if (audience === "nurses") {
-        // Every approved nurse who takes emergency calls.
+        // Every approved nurse the admin has left Live; their access is repaired first so each can answer.
+        await syncAllNurseAccess(admin).catch((error) => console.error("Nurse access sync failed:", error));
         const { data } = await admin.from("nurses").select("firebase_uid")
-          .eq("status", "approved").eq("emergency_available", true).not("firebase_uid", "is", null).limit(1000);
+          .eq("status", "approved").or("is_active.is.null,is_active.eq.true").not("firebase_uid", "is", null).order("id").limit(1000);
         userIds = (data ?? []).map((row: { firebase_uid: string }) => row.firebase_uid);
       } else if (audience === "patient") {
         // A nurse may only announce an offer they really sent on this request.

@@ -5,6 +5,8 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { authenticate, isUuid } from "../_shared/caller.ts";
 import { firebaseRecord, offeredPrice } from "../_shared/firebase.ts";
+import { syncNurseAccess } from "../_shared/nurseAccess.ts";
+import { takesEmergencies } from "../_shared/nurseAccessRule.ts";
 
 const fee = z.number().int().min(0).max(1_000_000).nullable();
 const list = z.array(z.string().max(80)).max(40);
@@ -62,14 +64,18 @@ Deno.serve(async (req) => {
   const input = parsed.data;
   try {
     if (input.action === "get") {
+      // Opening the dashboard makes sure an approved, Live nurse can see and answer emergency requests.
+      const access = syncNurseAccess(nurse).catch(() => false);
       const [wallet, transactions, payments, settings] = await Promise.all([
         admin.from("nurse_wallets").select("*").eq("nurse_id", nurse.id).maybeSingle(),
         admin.from("nurse_wallet_transactions").select("*").eq("nurse_id", nurse.id).order("created_at", { ascending: false }).limit(500),
         admin.from("nurse_commission_payments").select("*").eq("nurse_id", nurse.id).order("created_at", { ascending: false }).limit(200),
         admin.from("commission_settings").select("*").eq("is_active", true).maybeSingle(),
       ]);
+      await access;
       return json({
         nurse,
+        emergency_access: takesEmergencies(nurse),
         wallet: wallet.data ?? null,
         transactions: transactions.data ?? [],
         commissionPayments: payments.data ?? [],

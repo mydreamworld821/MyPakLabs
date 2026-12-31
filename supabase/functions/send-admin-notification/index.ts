@@ -251,7 +251,7 @@ async function getApprovedNursesEmails(): Promise<string[]> {
       .from("nurses")
       .select("email")
       .eq("status", "approved")
-      .eq("emergency_available", true)
+      .or("is_active.is.null,is_active.eq.true")
       .not("email", "is", null);
     
     if (error || !data) {

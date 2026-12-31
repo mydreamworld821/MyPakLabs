@@ -46,3 +46,6 @@ verify_jwt = false
 
 [functions.marketing-link]
 verify_jwt = false
+
+[functions.nurse-access]
+verify_jwt = false

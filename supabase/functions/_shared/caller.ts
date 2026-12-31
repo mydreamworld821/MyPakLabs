@@ -243,7 +243,7 @@ export async function relatedUserIds(admin: Admin, uid: string): Promise<Set<str
   // A live emergency request may alert every approved nurse who takes emergencies.
   if ((myRequests.data ?? []).some((row: { status: string }) => row.status === "live")) {
     add(
-      (await admin.from("nurses").select("user_id").eq("status", "approved").eq("emergency_available", true)).data,
+      (await admin.from("nurses").select("user_id").eq("status", "approved").or("is_active.is.null,is_active.eq.true")).data,
       "user_id",
     );
   }

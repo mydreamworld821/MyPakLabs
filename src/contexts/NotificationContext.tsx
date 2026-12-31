@@ -153,7 +153,7 @@ export const NotificationProvider = ({ children }: NotificationProviderProps) =>
   // Check if user is an approved nurse
   const { nurse: myNurse } = useMyNurse();
   useEffect(() => {
-    if (user && myNurse?.status === 'approved') {
+    if (user && myNurse?.status === 'approved' && myNurse?.is_active !== false) {
       setNurseId(myNurse.id);
       setIsApprovedNurse(true);
       setNurseRadius(myNurse.home_visit_radius || 10);
@@ -269,9 +269,9 @@ export const NotificationProvider = ({ children }: NotificationProviderProps) =>
   useEffect(() => { handlerRef.current = handleNewEmergencyRequest; }, [handleNewEmergencyRequest]);
   const liveRequestsRef = useRef<Record<string, any>[]>([]);
 
-  // An approved nurse who takes emergencies gets a pop-up for every new live request.
+  // An approved nurse the admin has left Live gets a pop-up for every new live request.
   useEffect(() => {
-    if (!isApprovedNurse || !nurseId || !myNurse?.emergency_available) return;
+    if (!isApprovedNurse || !nurseId) return;
     return watchLiveRequests((rows, added) => {
       liveRequestsRef.current = rows;
       added.forEach((request) => {
@@ -284,7 +284,7 @@ export const NotificationProvider = ({ children }: NotificationProviderProps) =>
       // A request that was taken or cancelled no longer waits in the queue.
       setPendingNotifications((prev) => prev.filter((n) => rows.some((row) => row.id === n.id)));
     });
-  }, [isApprovedNurse, nurseId, myNurse?.emergency_available]);
+  }, [isApprovedNurse, nurseId]);
 
   // Listen for service worker messages (notification clicks from background)
   useEffect(() => {

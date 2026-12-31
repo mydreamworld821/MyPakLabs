@@ -9,7 +9,7 @@ import type { BookingTable, Slip } from "./slip.ts";
 type Admin = any;
 
 const FIREBASE_PROJECT_ID = "mypaklabs-4e035";
-const DOCUMENTS = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/default/documents`;
+export const DOCUMENTS = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/default/documents`;
 export const SITE = "https://www.mypaklabs.com";
 const CONFIRM_DAYS = 14;
 

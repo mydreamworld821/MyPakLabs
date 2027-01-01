@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { adminDb } from "@/lib/adminDb";
+import { watchTable } from "@/lib/firestoreDb";
 import { toast } from "sonner";
 import { Search, FileText, Loader2, Eye, Check, X, FlaskConical } from "lucide-react";
 import { format } from "date-fns";
@@ -106,6 +107,12 @@ const AdminPrescriptions = () => {
   useEffect(() => {
     fetchPrescriptions();
     fetchTests();
+
+    // Show new uploads and review changes immediately, without a manual page refresh.
+    const stop = watchTable("prescriptions", () => {
+      void fetchPrescriptions();
+    });
+    return stop;
   }, []);
 
   const fetchPrescriptions = async () => {

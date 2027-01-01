@@ -1,3 +1,4 @@
+import { syncAllNurseAccounts } from "@/lib/providerAccess";
 import { invokeFunction } from "@/lib/invokeFunction";
 import { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -150,6 +151,9 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
       console.error('Failed to send email notification:', error);
     }
   };
+
+  // Every approved, Live nurse can answer emergencies, without staff re-saving each one.
+  useEffect(() => { void syncAllNurseAccounts(); }, []);
 
   // Real-time subscription for new prescriptions
   useEffect(() => {

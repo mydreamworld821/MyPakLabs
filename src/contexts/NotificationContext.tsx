@@ -283,6 +283,9 @@ export const NotificationProvider = ({ children }: NotificationProviderProps) =>
       });
       // A request that was taken or cancelled no longer waits in the queue.
       setPendingNotifications((prev) => prev.filter((n) => rows.some((row) => row.id === n.id)));
+    }, (error) => {
+      // Never fail silently: a refused listener means this nurse gets no emergency pop-ups.
+      console.error('Emergency requests could not be watched:', error);
     });
   }, [isApprovedNurse, nurseId]);
 
